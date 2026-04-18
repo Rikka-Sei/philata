@@ -204,6 +204,7 @@ int
 main(int argc, char **argv)
 {
   g_test_init(&argc, &argv, NULL);
+  g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
 
   g_test_add_func("/gemini/parse/absolute-uri-into-path", test_parses_absolute_gemini_uri_into_path);
   g_test_add_func("/gemini/parse/rejects-non-gemini-scheme", test_rejects_non_gemini_scheme);
