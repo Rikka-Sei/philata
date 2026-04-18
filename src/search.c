@@ -1,7 +1,7 @@
 #include "philatelist/search.h"
 
-#include "db_internal.h"
 #include "philatelist/input.h"
+#include "philatelist/orm.h"
 
 typedef struct {
   gchar *query;
@@ -42,404 +42,172 @@ normalize_query(const gchar *query,
   return TRUE;
 }
 
-static PhilatelistCollection *
-search_collection_new(gint64 id,
-                      const gchar *slug,
-                      const gchar *title,
-                      const gchar *description,
-                      gboolean is_public)
+static gchar *
+escape_sql_string(const gchar *input)
 {
-  PhilatelistCollection *collection = g_new0(PhilatelistCollection, 1);
+  GString *out = g_string_new(NULL);
 
-  collection->id = id;
-  collection->slug = g_strdup(slug != NULL ? slug : "");
-  collection->title = g_strdup(title != NULL ? title : "");
-  collection->description = g_strdup(description != NULL ? description : "");
-  collection->is_public = is_public;
+  for (const gchar *cursor = input; *cursor != '\0'; cursor++) {
+    if (*cursor == '\'') {
+      g_string_append(out, "''");
+    } else {
+      g_string_append_c(out, *cursor);
+    }
+  }
+
+  return g_string_free(out, FALSE);
+}
+
+static PhilatelistCollection *
+collection_from_model_row(GdaDataModel *model,
+                          gint row,
+                          GError **error)
+{
+  const GValue *id_value = NULL;
+  const GValue *slug_value = NULL;
+  const GValue *title_value = NULL;
+  const GValue *description_value = NULL;
+  const GValue *public_value = NULL;
+  PhilatelistCollection *collection = NULL;
+
+  id_value = gda_data_model_get_value_at(model, 0, row, error);
+  slug_value = gda_data_model_get_value_at(model, 1, row, error);
+  title_value = gda_data_model_get_value_at(model, 2, row, error);
+  description_value = gda_data_model_get_value_at(model, 3, row, error);
+  public_value = gda_data_model_get_value_at(model, 4, row, error);
+  if (id_value == NULL || slug_value == NULL || title_value == NULL ||
+      description_value == NULL || public_value == NULL) {
+    return NULL;
+  }
+
+  collection = g_new0(PhilatelistCollection, 1);
+  collection->id = philatelist_orm_value_as_int64(id_value);
+  collection->slug = philatelist_orm_value_dup_string(slug_value);
+  collection->title = philatelist_orm_value_dup_string(title_value);
+  collection->description = philatelist_orm_value_dup_string(description_value);
+  collection->is_public = philatelist_orm_value_as_int64(public_value) != 0;
   return collection;
 }
 
 static PhilatelistStamp *
-search_stamp_new(gint64 id,
-                 gint64 collection_id,
-                 const gchar *title,
-                 const gchar *description,
-                 const gchar *image_path)
+stamp_from_model_row(GdaDataModel *model,
+                     gint row,
+                     GError **error)
 {
-  PhilatelistStamp *stamp = g_new0(PhilatelistStamp, 1);
+  const GValue *id_value = NULL;
+  const GValue *collection_id_value = NULL;
+  const GValue *title_value = NULL;
+  const GValue *description_value = NULL;
+  const GValue *image_path_value = NULL;
+  PhilatelistStamp *stamp = NULL;
 
-  stamp->id = id;
-  stamp->collection_id = collection_id;
-  stamp->title = g_strdup(title != NULL ? title : "");
-  stamp->description = g_strdup(description != NULL ? description : "");
-  stamp->image_path = g_strdup(image_path != NULL ? image_path : "");
+  id_value = gda_data_model_get_value_at(model, 0, row, error);
+  collection_id_value = gda_data_model_get_value_at(model, 1, row, error);
+  title_value = gda_data_model_get_value_at(model, 2, row, error);
+  description_value = gda_data_model_get_value_at(model, 3, row, error);
+  image_path_value = gda_data_model_get_value_at(model, 4, row, error);
+  if (id_value == NULL || collection_id_value == NULL || title_value == NULL ||
+      description_value == NULL || image_path_value == NULL) {
+    return NULL;
+  }
+
+  stamp = g_new0(PhilatelistStamp, 1);
+  stamp->id = philatelist_orm_value_as_int64(id_value);
+  stamp->collection_id = philatelist_orm_value_as_int64(collection_id_value);
+  stamp->title = philatelist_orm_value_dup_string(title_value);
+  stamp->description = philatelist_orm_value_dup_string(description_value);
+  stamp->image_path = philatelist_orm_value_dup_string(image_path_value);
   return stamp;
 }
 
-static gboolean
-sqlite_search_collections(PhilatelistDb *db,
-                          const gchar *like_pattern,
-                          GPtrArray *collections,
-                          GError **error)
+static GPtrArray *
+collection_results_from_model(GdaDataModel *model,
+                              GError **error)
 {
-  sqlite3_stmt *stmt = NULL;
-  int rc = SQLITE_ERROR;
+  GPtrArray *collections = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_collection_free);
 
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "SELECT id, slug, title, description, is_public "
-                          "FROM collections "
-                          "WHERE is_public = 1 AND (title LIKE ? OR description LIKE ?) "
-                          "ORDER BY id ASC",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite collection search");
-    return FALSE;
+  for (gint row = 0; row < gda_data_model_get_n_rows(model); row++) {
+    PhilatelistCollection *collection = collection_from_model_row(model, row, error);
+    if (collection == NULL) {
+      g_ptr_array_unref(collections);
+      return NULL;
+    }
+    g_ptr_array_add(collections, collection);
   }
 
-  sqlite3_bind_text(stmt, 1, like_pattern, -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt, 2, like_pattern, -1, SQLITE_TRANSIENT);
-  while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
-    g_ptr_array_add(collections,
-                    search_collection_new(sqlite3_column_int64(stmt, 0),
-                                          (const gchar *) sqlite3_column_text(stmt, 1),
-                                          (const gchar *) sqlite3_column_text(stmt, 2),
-                                          (const gchar *) sqlite3_column_text(stmt, 3),
-                                          sqlite3_column_int(stmt, 4) != 0));
-  }
-
-  if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to fetch sqlite collection search results");
-    sqlite3_finalize(stmt);
-    return FALSE;
-  }
-
-  sqlite3_finalize(stmt);
-  return TRUE;
+  return collections;
 }
 
-static gboolean
-sqlite_search_stamps(PhilatelistDb *db,
-                     const gchar *like_pattern,
-                     GPtrArray *stamps,
-                     GError **error)
+static GPtrArray *
+stamp_results_from_model(GdaDataModel *model,
+                         GError **error)
 {
-  sqlite3_stmt *stmt = NULL;
-  int rc = SQLITE_ERROR;
+  GPtrArray *stamps = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_stamp_free);
 
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "SELECT stamps.id, stamps.collection_id, stamps.title, stamps.description, stamps.image_path "
-                          "FROM stamps "
-                          "JOIN collections ON collections.id = stamps.collection_id "
-                          "WHERE collections.is_public = 1 AND ("
-                          "stamps.title LIKE ? OR "
-                          "stamps.description LIKE ? OR "
-                          "EXISTS ("
-                          "  SELECT 1 FROM stamp_tags "
-                          "  JOIN tags ON tags.id = stamp_tags.tag_id "
-                          "  WHERE stamp_tags.stamp_id = stamps.id "
-                          "    AND (tags.category LIKE ? OR tags.value LIKE ?)"
-                          ")) "
-                          "ORDER BY stamps.id ASC",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite stamp search");
-    return FALSE;
+  for (gint row = 0; row < gda_data_model_get_n_rows(model); row++) {
+    PhilatelistStamp *stamp = stamp_from_model_row(model, row, error);
+    if (stamp == NULL) {
+      g_ptr_array_unref(stamps);
+      return NULL;
+    }
+    g_ptr_array_add(stamps, stamp);
   }
 
-  sqlite3_bind_text(stmt, 1, like_pattern, -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt, 2, like_pattern, -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt, 3, like_pattern, -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt, 4, like_pattern, -1, SQLITE_TRANSIENT);
-  while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
-    g_ptr_array_add(stamps,
-                    search_stamp_new(sqlite3_column_int64(stmt, 0),
-                                     sqlite3_column_int64(stmt, 1),
-                                     (const gchar *) sqlite3_column_text(stmt, 2),
-                                     (const gchar *) sqlite3_column_text(stmt, 3),
-                                     (const gchar *) sqlite3_column_text(stmt, 4)));
-  }
-
-  if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to fetch sqlite stamp search results");
-    sqlite3_finalize(stmt);
-    return FALSE;
-  }
-
-  sqlite3_finalize(stmt);
-  return TRUE;
+  return stamps;
 }
 
-static gboolean
-mariadb_search_collections(PhilatelistDb *db,
-                           const gchar *like_pattern,
-                           GPtrArray *collections,
-                           GError **error)
+static void
+merge_unique_collections(GPtrArray *target,
+                         GPtrArray *source)
 {
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND params[2];
-  MYSQL_BIND result[5];
-  unsigned long pattern_length = (unsigned long) strlen(like_pattern);
-  my_ulonglong id = 0;
-  gchar slug[256];
-  gchar title[256];
-  gchar description[4097];
-  signed char is_public = 0;
-  unsigned long slug_length = 0;
-  unsigned long title_length = 0;
-  unsigned long description_length = 0;
-  int fetch_rc = 0;
+  for (guint i = 0; i < source->len; i++) {
+    PhilatelistCollection *candidate = g_ptr_array_steal_index(source, i);
+    gboolean exists = FALSE;
+    i--;
 
-  if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb collection search");
-    return FALSE;
+    for (guint j = 0; j < target->len; j++) {
+      PhilatelistCollection *current = g_ptr_array_index(target, j);
+      if (current->id == candidate->id) {
+        exists = TRUE;
+        break;
+      }
+    }
+
+    if (!exists) {
+      g_ptr_array_add(target, candidate);
+    } else {
+      philatelist_collection_free(candidate);
+    }
   }
 
-  memset(params, 0, sizeof(params));
-  memset(result, 0, sizeof(result));
-  memset(slug, 0, sizeof(slug));
-  memset(title, 0, sizeof(title));
-  memset(description, 0, sizeof(description));
-
-  if (mysql_stmt_prepare(stmt,
-                         "SELECT id, slug, title, description, is_public "
-                         "FROM collections "
-                         "WHERE is_public = 1 AND (title LIKE ? OR description LIKE ?) "
-                         "ORDER BY id ASC",
-                         (unsigned long) strlen("SELECT id, slug, title, description, is_public "
-                                                "FROM collections "
-                                                "WHERE is_public = 1 AND (title LIKE ? OR description LIKE ?) "
-                                                "ORDER BY id ASC")) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare mariadb collection search: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  params[0].buffer_type = MYSQL_TYPE_STRING;
-  params[0].buffer = (char *) like_pattern;
-  params[0].buffer_length = pattern_length;
-  params[0].length = &pattern_length;
-  params[1].buffer_type = MYSQL_TYPE_STRING;
-  params[1].buffer = (char *) like_pattern;
-  params[1].buffer_length = pattern_length;
-  params[1].length = &pattern_length;
-  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to execute mariadb collection search: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  result[0].buffer_type = MYSQL_TYPE_LONGLONG;
-  result[0].buffer = &id;
-  result[0].is_unsigned = 1;
-  result[1].buffer_type = MYSQL_TYPE_STRING;
-  result[1].buffer = slug;
-  result[1].buffer_length = sizeof(slug);
-  result[1].length = &slug_length;
-  result[2].buffer_type = MYSQL_TYPE_STRING;
-  result[2].buffer = title;
-  result[2].buffer_length = sizeof(title);
-  result[2].length = &title_length;
-  result[3].buffer_type = MYSQL_TYPE_STRING;
-  result[3].buffer = description;
-  result[3].buffer_length = sizeof(description);
-  result[3].length = &description_length;
-  result[4].buffer_type = MYSQL_TYPE_TINY;
-  result[4].buffer = &is_public;
-
-  if (mysql_stmt_bind_result(stmt, result) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to bind mariadb collection search result: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  while ((fetch_rc = mysql_stmt_fetch(stmt)) == 0 || fetch_rc == MYSQL_DATA_TRUNCATED) {
-    slug[MIN(slug_length, sizeof(slug) - 1)] = '\0';
-    title[MIN(title_length, sizeof(title) - 1)] = '\0';
-    description[MIN(description_length, sizeof(description) - 1)] = '\0';
-    g_ptr_array_add(collections,
-                    search_collection_new((gint64) id, slug, title, description, is_public != 0));
-  }
-
-  if (fetch_rc != MYSQL_NO_DATA) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to fetch mariadb collection search results: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  mysql_stmt_close(stmt);
-  return TRUE;
+  g_ptr_array_unref(source);
 }
 
-static gboolean
-mariadb_search_stamps(PhilatelistDb *db,
-                      const gchar *like_pattern,
-                      GPtrArray *stamps,
-                      GError **error)
+static void
+merge_unique_stamps(GPtrArray *target,
+                    GPtrArray *source)
 {
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND params[4];
-  MYSQL_BIND result[5];
-  unsigned long pattern_length = (unsigned long) strlen(like_pattern);
-  my_ulonglong stamp_id = 0;
-  my_ulonglong collection_id = 0;
-  gchar title[256];
-  gchar description[4097];
-  gchar image_path[1025];
-  unsigned long title_length = 0;
-  unsigned long description_length = 0;
-  unsigned long image_length = 0;
-  int fetch_rc = 0;
+  for (guint i = 0; i < source->len; i++) {
+    PhilatelistStamp *candidate = g_ptr_array_steal_index(source, i);
+    gboolean exists = FALSE;
+    i--;
 
-  if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb stamp search");
-    return FALSE;
+    for (guint j = 0; j < target->len; j++) {
+      PhilatelistStamp *current = g_ptr_array_index(target, j);
+      if (current->id == candidate->id) {
+        exists = TRUE;
+        break;
+      }
+    }
+
+    if (!exists) {
+      g_ptr_array_add(target, candidate);
+    } else {
+      philatelist_stamp_free(candidate);
+    }
   }
 
-  memset(params, 0, sizeof(params));
-  memset(result, 0, sizeof(result));
-  memset(title, 0, sizeof(title));
-  memset(description, 0, sizeof(description));
-  memset(image_path, 0, sizeof(image_path));
-
-  if (mysql_stmt_prepare(stmt,
-                         "SELECT stamps.id, stamps.collection_id, stamps.title, stamps.description, stamps.image_path "
-                         "FROM stamps "
-                         "JOIN collections ON collections.id = stamps.collection_id "
-                         "WHERE collections.is_public = 1 AND ("
-                         "stamps.title LIKE ? OR "
-                         "stamps.description LIKE ? OR "
-                         "EXISTS ("
-                         "  SELECT 1 FROM stamp_tags "
-                         "  JOIN tags ON tags.id = stamp_tags.tag_id "
-                         "  WHERE stamp_tags.stamp_id = stamps.id "
-                         "    AND (tags.category LIKE ? OR tags.value LIKE ?)"
-                         ")) "
-                         "ORDER BY stamps.id ASC",
-                         (unsigned long) strlen("SELECT stamps.id, stamps.collection_id, stamps.title, stamps.description, stamps.image_path "
-                                                "FROM stamps "
-                                                "JOIN collections ON collections.id = stamps.collection_id "
-                                                "WHERE collections.is_public = 1 AND ("
-                                                "stamps.title LIKE ? OR "
-                                                "stamps.description LIKE ? OR "
-                                                "EXISTS ("
-                                                "  SELECT 1 FROM stamp_tags "
-                                                "  JOIN tags ON tags.id = stamp_tags.tag_id "
-                                                "  WHERE stamp_tags.stamp_id = stamps.id "
-                                                "    AND (tags.category LIKE ? OR tags.value LIKE ?)"
-                                                ")) "
-                                                "ORDER BY stamps.id ASC")) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare mariadb stamp search: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  for (guint i = 0; i < 4; i++) {
-    params[i].buffer_type = MYSQL_TYPE_STRING;
-    params[i].buffer = (char *) like_pattern;
-    params[i].buffer_length = pattern_length;
-    params[i].length = &pattern_length;
-  }
-  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to execute mariadb stamp search: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  result[0].buffer_type = MYSQL_TYPE_LONGLONG;
-  result[0].buffer = &stamp_id;
-  result[0].is_unsigned = 1;
-  result[1].buffer_type = MYSQL_TYPE_LONGLONG;
-  result[1].buffer = &collection_id;
-  result[1].is_unsigned = 1;
-  result[2].buffer_type = MYSQL_TYPE_STRING;
-  result[2].buffer = title;
-  result[2].buffer_length = sizeof(title);
-  result[2].length = &title_length;
-  result[3].buffer_type = MYSQL_TYPE_STRING;
-  result[3].buffer = description;
-  result[3].buffer_length = sizeof(description);
-  result[3].length = &description_length;
-  result[4].buffer_type = MYSQL_TYPE_STRING;
-  result[4].buffer = image_path;
-  result[4].buffer_length = sizeof(image_path);
-  result[4].length = &image_length;
-
-  if (mysql_stmt_bind_result(stmt, result) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to bind mariadb stamp search result: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  while ((fetch_rc = mysql_stmt_fetch(stmt)) == 0 || fetch_rc == MYSQL_DATA_TRUNCATED) {
-    title[MIN(title_length, sizeof(title) - 1)] = '\0';
-    description[MIN(description_length, sizeof(description) - 1)] = '\0';
-    image_path[MIN(image_length, sizeof(image_path) - 1)] = '\0';
-    g_ptr_array_add(stamps,
-                    search_stamp_new((gint64) stamp_id, (gint64) collection_id, title, description, image_path));
-  }
-
-  if (fetch_rc != MYSQL_NO_DATA) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to fetch mariadb stamp search results: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  mysql_stmt_close(stmt);
-  return TRUE;
+  g_ptr_array_unref(source);
 }
 
 GQuark
@@ -468,8 +236,17 @@ philatelist_search_public(const PhilatelistConfig *config,
                           GError **error)
 {
   NormalizedSearchInput normalized;
-  PhilatelistDb *db = NULL;
+  PhilatelistOrm *orm = NULL;
   PhilatelistSearchResults *search_results = NULL;
+  GdaStatement *collection_stmt = NULL;
+  GdaStatement *stamp_stmt = NULL;
+  GdaStatement *tag_stamp_stmt = NULL;
+  GdaSet *collection_params = NULL;
+  GdaSet *stamp_params = NULL;
+  GdaSet *tag_stamp_params = NULL;
+  GdaDataModel *collection_model = NULL;
+  GdaDataModel *stamp_model = NULL;
+  GdaDataModel *tag_stamp_model = NULL;
   gboolean ok = FALSE;
 
   g_return_val_if_fail(results != NULL, FALSE);
@@ -479,8 +256,8 @@ philatelist_search_public(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  db = philatelist_db_open(config, error);
-  if (db == NULL) {
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
     normalized_search_input_clear(&normalized);
     return FALSE;
   }
@@ -490,18 +267,130 @@ philatelist_search_public(const PhilatelistConfig *config,
   search_results->collections = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_collection_free);
   search_results->stamps = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_stamp_free);
 
-  if (db->backend == PHILATELIST_DB_BACKEND_SQLITE) {
-    ok = sqlite_search_collections(db, normalized.like_pattern, search_results->collections, error) &&
-         sqlite_search_stamps(db, normalized.like_pattern, search_results->stamps, error);
-  } else {
-    ok = mariadb_search_collections(db, normalized.like_pattern, search_results->collections, error) &&
-         mariadb_search_stamps(db, normalized.like_pattern, search_results->stamps, error);
+  {
+    gchar *escaped_pattern = escape_sql_string(normalized.like_pattern);
+    gchar *collection_title_sql = g_strdup_printf(
+      "SELECT id, slug, title, description, is_public "
+      "FROM collections WHERE is_public = 1 AND title LIKE '%s' ORDER BY id ASC",
+      escaped_pattern);
+    gchar *collection_description_sql = g_strdup_printf(
+      "SELECT id, slug, title, description, is_public "
+      "FROM collections WHERE is_public = 1 AND description LIKE '%s' ORDER BY id ASC",
+      escaped_pattern);
+    gchar *stamp_title_sql = g_strdup_printf(
+      "SELECT stamps.id, stamps.collection_id, stamps.title, stamps.description, stamps.image_path "
+      "FROM stamps JOIN collections ON collections.id = stamps.collection_id "
+      "WHERE collections.is_public = 1 AND stamps.title LIKE '%s' ORDER BY stamps.id ASC",
+      escaped_pattern);
+    gchar *stamp_description_sql = g_strdup_printf(
+      "SELECT stamps.id, stamps.collection_id, stamps.title, stamps.description, stamps.image_path "
+      "FROM stamps JOIN collections ON collections.id = stamps.collection_id "
+      "WHERE collections.is_public = 1 AND stamps.description LIKE '%s' ORDER BY stamps.id ASC",
+      escaped_pattern);
+    gchar *stamp_tag_sql = g_strdup_printf(
+      "SELECT stamps.id, stamps.collection_id, stamps.title, stamps.description, stamps.image_path "
+      "FROM stamps "
+      "JOIN collections ON collections.id = stamps.collection_id "
+      "JOIN stamp_tags ON stamp_tags.stamp_id = stamps.id "
+      "JOIN tags ON tags.id = stamp_tags.tag_id "
+      "WHERE collections.is_public = 1 "
+      "AND (tags.category LIKE '%s' OR tags.value LIKE '%s') "
+      "ORDER BY stamps.id ASC",
+      escaped_pattern,
+      escaped_pattern);
+
+    collection_model = philatelist_orm_execute_select(orm, collection_title_sql, error);
+    if (collection_model == NULL && error != NULL && *error != NULL) {
+      g_printerr("collection-title search failed: %s\n", (*error)->message);
+    }
+    if (collection_model != NULL) {
+      gchar *dump = gda_data_model_dump_as_string(collection_model);
+      g_printerr("collection-title model:\n%s\n", dump);
+      g_free(dump);
+      GPtrArray *collections = collection_results_from_model(collection_model, error);
+      if (collections != NULL) {
+        merge_unique_collections(search_results->collections, collections);
+      }
+      g_object_unref(collection_model);
+      collection_model = NULL;
+    }
+
+    if (error == NULL || *error == NULL) {
+      collection_model = philatelist_orm_execute_select(orm, collection_description_sql, error);
+      if (collection_model == NULL && error != NULL && *error != NULL) {
+        g_printerr("collection-description search failed: %s\n", (*error)->message);
+      }
+      if (collection_model != NULL) {
+        GPtrArray *collections = collection_results_from_model(collection_model, error);
+        if (collections != NULL) {
+          merge_unique_collections(search_results->collections, collections);
+        }
+        g_object_unref(collection_model);
+        collection_model = NULL;
+      }
+    }
+
+    if (error == NULL || *error == NULL) {
+      stamp_model = philatelist_orm_execute_select(orm, stamp_title_sql, error);
+      if (stamp_model == NULL && error != NULL && *error != NULL) {
+        g_printerr("stamp-title search failed: %s\n", (*error)->message);
+      }
+      if (stamp_model != NULL) {
+        GPtrArray *stamps = stamp_results_from_model(stamp_model, error);
+        if (stamps != NULL) {
+          merge_unique_stamps(search_results->stamps, stamps);
+        }
+        g_object_unref(stamp_model);
+        stamp_model = NULL;
+      }
+    }
+
+    if (error == NULL || *error == NULL) {
+      stamp_model = philatelist_orm_execute_select(orm, stamp_description_sql, error);
+      if (stamp_model == NULL && error != NULL && *error != NULL) {
+        g_printerr("stamp-description search failed: %s\n", (*error)->message);
+      }
+      if (stamp_model != NULL) {
+        GPtrArray *stamps = stamp_results_from_model(stamp_model, error);
+        if (stamps != NULL) {
+          merge_unique_stamps(search_results->stamps, stamps);
+        }
+        g_object_unref(stamp_model);
+        stamp_model = NULL;
+      }
+    }
+
+    if (error == NULL || *error == NULL) {
+      tag_stamp_model = philatelist_orm_execute_select(orm, stamp_tag_sql, error);
+      if (tag_stamp_model == NULL && error != NULL && *error != NULL) {
+        g_printerr("stamp-tag search failed: %s\n", (*error)->message);
+      }
+      if (tag_stamp_model != NULL) {
+        GPtrArray *stamps = stamp_results_from_model(tag_stamp_model, error);
+        if (stamps != NULL) {
+          merge_unique_stamps(search_results->stamps, stamps);
+        }
+        g_object_unref(tag_stamp_model);
+        tag_stamp_model = NULL;
+      }
+    }
+
+    g_free(escaped_pattern);
+    g_free(collection_title_sql);
+    g_free(collection_description_sql);
+    g_free(stamp_title_sql);
+    g_free(stamp_description_sql);
+    g_free(stamp_tag_sql);
   }
 
-  philatelist_db_close(db);
+  ok = (error == NULL || *error == NULL);
+  philatelist_orm_close(orm);
   normalized_search_input_clear(&normalized);
 
   if (!ok) {
+    if (error != NULL && *error != NULL) {
+      g_printerr("search failed: %s\n", (*error)->message);
+    }
     philatelist_search_results_free(search_results);
     return FALSE;
   }

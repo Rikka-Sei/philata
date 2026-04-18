@@ -51,6 +51,7 @@ test_search_matches_public_collections_stamps_and_tags(void)
   PhilatelistSearchResults *results = NULL;
   gint64 collection_id = 0;
   gint64 stamp_id = 0;
+  gboolean ok = FALSE;
   GError *error = NULL;
 
   g_remove(db_path);
@@ -76,7 +77,11 @@ test_search_matches_public_collections_stamps_and_tags(void)
   g_assert_true(philatelist_tag_attach_to_stamp(&config, stamp_id, "region", "china", NULL, &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_search_public(&config, "china", &results, &error));
+  ok = philatelist_search_public(&config, "china", &results, &error);
+  if (!ok && error != NULL) {
+    g_printerr("search error: %s\n", error->message);
+  }
+  g_assert_true(ok);
   g_assert_no_error(error);
   g_assert_nonnull(results);
   g_assert_cmpuint(results->collections->len, ==, 1);
@@ -100,6 +105,7 @@ test_search_ignores_private_content(void)
   PhilatelistSearchResults *results = NULL;
   gint64 collection_id = 0;
   gint64 stamp_id = 0;
+  gboolean ok = FALSE;
   GError *error = NULL;
 
   g_remove(db_path);
@@ -125,7 +131,11 @@ test_search_ignores_private_content(void)
   g_assert_true(philatelist_tag_attach_to_stamp(&config, stamp_id, "region", "china", NULL, &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_search_public(&config, "china", &results, &error));
+  ok = philatelist_search_public(&config, "china", &results, &error);
+  if (!ok && error != NULL) {
+    g_printerr("search error: %s\n", error->message);
+  }
+  g_assert_true(ok);
   g_assert_no_error(error);
   g_assert_nonnull(results);
   g_assert_cmpuint(results->collections->len, ==, 0);

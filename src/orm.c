@@ -252,11 +252,7 @@ philatelist_orm_value_dup_string(const GValue *value)
     return g_strdup("");
   }
 
-  if (G_VALUE_HOLDS_STRING(value)) {
-    return g_strdup(g_value_get_string(value));
-  }
-
-  return g_strdup_value_contents(value);
+  return gda_value_stringify(value);
 }
 
 void
