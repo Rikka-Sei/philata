@@ -1,6 +1,21 @@
 AM_CPPFLAGS = \
+	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/include \
 	$(PHILATELIST_DEPS_CFLAGS)
+
+BUILTIN_TEMPLATE_FILES = \
+	$(top_srcdir)/templates/builtin/admin/login.html.tpl \
+	$(top_srcdir)/templates/builtin/partials/footer.html.tpl \
+	$(top_srcdir)/templates/builtin/partials/header.html.tpl \
+	$(top_srcdir)/templates/builtin/public/collections.gmi.tpl \
+	$(top_srcdir)/templates/builtin/public/collections.html.tpl \
+	$(top_srcdir)/templates/builtin/public/home.gmi.tpl \
+	$(top_srcdir)/templates/builtin/public/home.html.tpl \
+	$(top_srcdir)/templates/builtin/public/stamps.gmi.tpl
+
+BUILT_SOURCES = templates_builtin.c
+
+CLEANFILES = templates_builtin.c
 
 bin_PROGRAMS = \
 	philatelist-migrate \
@@ -18,7 +33,9 @@ libphilatelist_la_SOURCES = \
 	input.c \
 	migrate.c \
 	render.c \
-	routes.c
+	routes.c \
+	template.c \
+	templates_builtin.c
 
 nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/config.h \
@@ -28,7 +45,12 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/input.h \
 	$(top_srcdir)/include/philatelist/migrate.h \
 	$(top_srcdir)/include/philatelist/render.h \
-	$(top_srcdir)/include/philatelist/routes.h
+	$(top_srcdir)/include/philatelist/routes.h \
+	$(top_srcdir)/include/philatelist/template.h \
+	$(top_srcdir)/src/templates_builtin.h
+
+templates_builtin.c: $(top_srcdir)/tools/embed-templates.sh $(BUILTIN_TEMPLATE_FILES)
+	$(SHELL) $(top_srcdir)/tools/embed-templates.sh $(top_srcdir)/templates/builtin $@ $(BUILTIN_TEMPLATE_FILES)
 
 philatelist_migrate_SOURCES = cli_migrate.c
 philatelist_migrate_LDADD = \

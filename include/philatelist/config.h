@@ -33,6 +33,13 @@ typedef struct {
   gchar *mariadb_user;
   gchar *mariadb_password;
   gchar *migration_dir;
+  gchar *template_user_override_dir;
+  GPtrArray *template_system_dirs;
+  gboolean template_prefer_embedded;
+  gboolean template_compiled_cache_enabled;
+  gboolean template_render_cache_enabled;
+  guint template_render_cache_entries;
+  guint template_render_cache_ttl_sec;
 } PhilatelistConfig;
 
 GQuark philatelist_config_error_quark(void);

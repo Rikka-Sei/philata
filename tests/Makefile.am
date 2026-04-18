@@ -1,4 +1,5 @@
 AM_CPPFLAGS = \
+	-I$(top_srcdir)/src \
 	-I$(top_srcdir)/include \
 	$(PHILATELIST_DEPS_CFLAGS)
 
@@ -14,7 +15,8 @@ check_PROGRAMS = \
 	test_input \
 	test_migrate \
 	test_render \
-	test_routes
+	test_routes \
+	test_template
 
 TESTS = $(check_PROGRAMS)
 
@@ -26,3 +28,4 @@ test_input_SOURCES = test_input.c
 test_migrate_SOURCES = test_migrate.c
 test_render_SOURCES = test_render.c
 test_routes_SOURCES = test_routes.c
+test_template_SOURCES = test_template.c

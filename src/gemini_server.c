@@ -2,6 +2,8 @@
 
 #include <gio/gio.h>
 
+#include "philatelist/render.h"
+
 struct _PhilatelistGeminiServer {
   GSocketListener *listener;
   GTlsCertificate *certificate;
@@ -199,7 +201,7 @@ philatelist_gemini_dispatch_path(const gchar *path,
     set_gemini_response(response,
                         20,
                         g_strdup("text/gemini; charset=utf-8"),
-                        g_strdup("# Philatelist\n=> /collections 浏览公开收藏\n"));
+                        philatelist_render_gemini_homepage());
     return TRUE;
   }
 
@@ -207,7 +209,7 @@ philatelist_gemini_dispatch_path(const gchar *path,
     set_gemini_response(response,
                         20,
                         g_strdup("text/gemini; charset=utf-8"),
-                        g_strdup("# Collections\n当前还没有公开收藏数据。\n"));
+                        philatelist_render_gemini_collection_listing());
     return TRUE;
   }
 
@@ -215,7 +217,7 @@ philatelist_gemini_dispatch_path(const gchar *path,
     set_gemini_response(response,
                         20,
                         g_strdup("text/gemini; charset=utf-8"),
-                        g_strdup("# Stamps\n单枚邮票展示即将提供。\n"));
+                        philatelist_render_gemini_stamp_listing());
     return TRUE;
   }
 

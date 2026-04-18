@@ -2,6 +2,17 @@
 
 #include <libconfig.h>
 
+static void
+init_template_defaults(PhilatelistConfig *config)
+{
+  config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
+  config->template_prefer_embedded = FALSE;
+  config->template_compiled_cache_enabled = TRUE;
+  config->template_render_cache_enabled = TRUE;
+  config->template_render_cache_entries = 256;
+  config->template_render_cache_ttl_sec = 60;
+}
+
 static gboolean
 load_required_string(config_t *parser,
                      const gchar *path,
@@ -76,6 +87,8 @@ philatelist_config_free(PhilatelistConfig *config)
   g_free(config->mariadb_user);
   g_free(config->mariadb_password);
   g_free(config->migration_dir);
+  g_free(config->template_user_override_dir);
+  g_clear_pointer(&config->template_system_dirs, g_ptr_array_unref);
   g_free(config);
 }
 
@@ -108,6 +121,7 @@ philatelist_config_load_file(const gchar *path,
   }
 
   config = g_new0(PhilatelistConfig, 1);
+  init_template_defaults(config);
 
   ok = load_required_string(&parser, "server.http_listen", &config->http_listen, error) &&
        load_required_port(&parser, "server.http_port", &config->http_port, error) &&
@@ -150,6 +164,65 @@ philatelist_config_load_file(const gchar *path,
                 "unsupported database backend: %s",
                 backend);
     ok = FALSE;
+  }
+
+  if (ok) {
+    const char *value = NULL;
+    int int_value = 0;
+    int bool_value = 0;
+    config_setting_t *dirs = config_lookup(&parser, "templates.system_dirs");
+
+    if (config_lookup_string(&parser, "templates.user_override_dir", &value) && value != NULL) {
+      config->template_user_override_dir = g_strdup(value);
+    }
+
+    if (dirs != NULL) {
+      int length = config_setting_length(dirs);
+
+      for (int i = 0; i < length; i++) {
+        const char *dir_value = config_setting_get_string_elem(dirs, i);
+
+        if (dir_value != NULL && dir_value[0] != '\0') {
+          g_ptr_array_add(config->template_system_dirs, g_strdup(dir_value));
+        }
+      }
+    }
+
+    if (config_lookup_bool(&parser, "templates.prefer_embedded", &bool_value)) {
+      config->template_prefer_embedded = bool_value != 0;
+    }
+
+    if (config_lookup_bool(&parser, "templates.compiled_cache_enabled", &bool_value)) {
+      config->template_compiled_cache_enabled = bool_value != 0;
+    }
+
+    if (config_lookup_bool(&parser, "templates.render_cache_enabled", &bool_value)) {
+      config->template_render_cache_enabled = bool_value != 0;
+    }
+
+    if (config_lookup_int(&parser, "templates.render_cache_entries", &int_value)) {
+      if (int_value < 0) {
+        g_set_error(error,
+                    PHILATELIST_CONFIG_ERROR,
+                    PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                    "templates.render_cache_entries must be >= 0");
+        ok = FALSE;
+      } else {
+        config->template_render_cache_entries = (guint) int_value;
+      }
+    }
+
+    if (ok && config_lookup_int(&parser, "templates.render_cache_ttl_sec", &int_value)) {
+      if (int_value < 0) {
+        g_set_error(error,
+                    PHILATELIST_CONFIG_ERROR,
+                    PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                    "templates.render_cache_ttl_sec must be >= 0");
+        ok = FALSE;
+      } else {
+        config->template_render_cache_ttl_sec = (guint) int_value;
+      }
+    }
   }
 
   config_destroy(&parser);
