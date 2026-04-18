@@ -2,9 +2,8 @@
 
 #include <sodium.h>
 
-#include "db_internal.h"
-#include "philatelist/db.h"
 #include "philatelist/input.h"
+#include "philatelist/orm.h"
 
 #define PHILATELIST_AUTH_USERNAME_MAX 64
 #define PHILATELIST_AUTH_PASSWORD_MIN 8
@@ -76,556 +75,76 @@ validate_password(const gchar *password,
 }
 
 static gboolean
-sqlite_create_admin(PhilatelistDb *db,
-                    const gchar *username,
-                    const gchar *password_hash,
-                    GError **error)
+auth_lookup_password_hash(PhilatelistOrm *orm,
+                          const gchar *username,
+                          gchar **password_hash,
+                          GError **error)
 {
-  sqlite3_stmt *stmt = NULL;
-  gboolean ok = FALSE;
-  int rc = SQLITE_ERROR;
-
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "INSERT INTO admin_users(username, password_hash) VALUES (?, ?)",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite admin insert");
-    return FALSE;
-  }
-
-  sqlite3_bind_text(stmt, 1, username, -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt, 2, password_hash, -1, SQLITE_TRANSIENT);
-  rc = sqlite3_step(stmt);
-  if (rc == SQLITE_CONSTRAINT) {
-    g_set_error(error,
-                PHILATELIST_AUTH_ERROR,
-                PHILATELIST_AUTH_ERROR_ALREADY_EXISTS,
-                "admin user already exists: %s",
-                username);
-  } else if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to insert sqlite admin user");
-  } else {
-    ok = TRUE;
-  }
-
-  sqlite3_finalize(stmt);
-  return ok;
-}
-
-static GPtrArray *
-sqlite_list_admins(PhilatelistDb *db,
-                   GError **error)
-{
-  sqlite3_stmt *stmt = NULL;
-  GPtrArray *usernames = g_ptr_array_new_with_free_func(g_free);
-  int rc = SQLITE_ERROR;
-
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "SELECT username FROM admin_users ORDER BY username ASC",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite admin list");
-    g_ptr_array_unref(usernames);
-    return NULL;
-  }
-
-  while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
-    const gchar *username = (const gchar *) sqlite3_column_text(stmt, 0);
-    g_ptr_array_add(usernames, g_strdup(username != NULL ? username : ""));
-  }
-
-  if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to query sqlite admin list");
-    sqlite3_finalize(stmt);
-    g_ptr_array_unref(usernames);
-    return NULL;
-  }
-
-  sqlite3_finalize(stmt);
-  return usernames;
-}
-
-static gboolean
-sqlite_fetch_password_hash(PhilatelistDb *db,
-                           const gchar *username,
-                           gchar **password_hash,
-                           GError **error)
-{
-  sqlite3_stmt *stmt = NULL;
-  int rc = SQLITE_ERROR;
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  GdaDataModel *model = NULL;
+  const GValue *value = NULL;
 
   *password_hash = NULL;
 
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "SELECT password_hash FROM admin_users WHERE username = ? LIMIT 1",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite password lookup");
-    return FALSE;
-  }
-
-  sqlite3_bind_text(stmt, 1, username, -1, SQLITE_TRANSIENT);
-  rc = sqlite3_step(stmt);
-  if (rc == SQLITE_ROW) {
-    const gchar *value = (const gchar *) sqlite3_column_text(stmt, 0);
-    *password_hash = g_strdup(value != NULL ? value : "");
-  } else if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to read sqlite password hash");
-    sqlite3_finalize(stmt);
-    return FALSE;
-  }
-
-  sqlite3_finalize(stmt);
-  return TRUE;
-}
-
-static gboolean
-sqlite_update_password(PhilatelistDb *db,
-                       const gchar *username,
-                       const gchar *password_hash,
-                       gboolean *updated,
-                       GError **error)
-{
-  sqlite3_stmt *stmt = NULL;
-  int rc = SQLITE_ERROR;
-
-  *updated = FALSE;
-
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "UPDATE admin_users SET password_hash = ? WHERE username = ?",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite password update");
-    return FALSE;
-  }
-
-  sqlite3_bind_text(stmt, 1, password_hash, -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(stmt, 2, username, -1, SQLITE_TRANSIENT);
-  rc = sqlite3_step(stmt);
-  if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to update sqlite password hash");
-    sqlite3_finalize(stmt);
-    return FALSE;
-  }
-
-  *updated = sqlite3_changes(db->handle.sqlite) > 0;
-  sqlite3_finalize(stmt);
-  return TRUE;
-}
-
-static gboolean
-sqlite_delete_admin(PhilatelistDb *db,
-                    const gchar *username,
-                    gboolean *deleted,
-                    GError **error)
-{
-  sqlite3_stmt *stmt = NULL;
-  int rc = SQLITE_ERROR;
-
-  *deleted = FALSE;
-
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "DELETE FROM admin_users WHERE username = ?",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite admin delete");
-    return FALSE;
-  }
-
-  sqlite3_bind_text(stmt, 1, username, -1, SQLITE_TRANSIENT);
-  rc = sqlite3_step(stmt);
-  if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to delete sqlite admin user");
-    sqlite3_finalize(stmt);
-    return FALSE;
-  }
-
-  *deleted = sqlite3_changes(db->handle.sqlite) > 0;
-  sqlite3_finalize(stmt);
-  return TRUE;
-}
-
-static gboolean
-mariadb_create_admin(PhilatelistDb *db,
-                     const gchar *username,
-                     const gchar *password_hash,
-                     GError **error)
-{
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND params[2];
-  unsigned long username_length = (unsigned long) strlen(username);
-  unsigned long hash_length = (unsigned long) strlen(password_hash);
-  gboolean ok = FALSE;
-
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "SELECT password_hash FROM admin_users WHERE username = ##username::gchararray LIMIT 1",
+                                         &params,
+                                         error);
   if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb statement");
     return FALSE;
   }
 
-  memset(params, 0, sizeof(params));
-  if (mysql_stmt_prepare(stmt,
-                         "INSERT INTO admin_users(username, password_hash) VALUES (?, ?)",
-                         (unsigned long) strlen("INSERT INTO admin_users(username, password_hash) VALUES (?, ?)")) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare mariadb admin insert: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
+  if (!gda_set_set_holder_value(params, error, "username", username, NULL)) {
+    g_object_unref(params);
+    g_object_unref(stmt);
     return FALSE;
   }
 
-  params[0].buffer_type = MYSQL_TYPE_STRING;
-  params[0].buffer = (char *) username;
-  params[0].buffer_length = username_length;
-  params[0].length = &username_length;
-  params[1].buffer_type = MYSQL_TYPE_STRING;
-  params[1].buffer = (char *) password_hash;
-  params[1].buffer_length = hash_length;
-  params[1].length = &hash_length;
+  model = philatelist_orm_statement_execute_select(orm, stmt, params, error);
+  g_object_unref(params);
+  g_object_unref(stmt);
+  if (model == NULL) {
+    return FALSE;
+  }
 
-  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
-    if (mysql_stmt_errno(stmt) == 1062) {
-      g_set_error(error,
-                  PHILATELIST_AUTH_ERROR,
-                  PHILATELIST_AUTH_ERROR_ALREADY_EXISTS,
-                  "admin user already exists: %s",
-                  username);
-    } else {
-      g_set_error(error,
-                  PHILATELIST_DB_ERROR,
-                  PHILATELIST_DB_ERROR_QUERY_FAILED,
-                  "failed to insert mariadb admin user: %s",
-                  mysql_stmt_error(stmt));
+  if (gda_data_model_get_n_rows(model) > 0) {
+    value = gda_data_model_get_value_at(model, 0, 0, error);
+    if (value != NULL) {
+      *password_hash = g_strdup(g_value_get_string(value));
     }
-  } else {
-    ok = TRUE;
   }
 
-  mysql_stmt_close(stmt);
-  return ok;
+  g_object_unref(model);
+  return error == NULL || *error == NULL;
 }
 
 static GPtrArray *
-mariadb_list_admins(PhilatelistDb *db,
-                    GError **error)
+auth_list_admins_with_orm(PhilatelistOrm *orm,
+                          GError **error)
 {
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND result_bind[1];
-  gchar username[256];
-  unsigned long username_length = 0;
-  my_bool is_null = 0;
-  int fetch_rc = 0;
   GPtrArray *usernames = g_ptr_array_new_with_free_func(g_free);
+  GdaDataModel *model = philatelist_orm_execute_select(orm,
+                                                       "SELECT username FROM admin_users ORDER BY username ASC",
+                                                       error);
 
-  if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb list statement");
+  if (model == NULL) {
     g_ptr_array_unref(usernames);
     return NULL;
   }
 
-  memset(result_bind, 0, sizeof(result_bind));
-  memset(username, 0, sizeof(username));
-
-  if (mysql_stmt_prepare(stmt,
-                         "SELECT username FROM admin_users ORDER BY username ASC",
-                         (unsigned long) strlen("SELECT username FROM admin_users ORDER BY username ASC")) != 0 ||
-      mysql_stmt_execute(stmt) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to query mariadb admin list: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    g_ptr_array_unref(usernames);
-    return NULL;
-  }
-
-  result_bind[0].buffer_type = MYSQL_TYPE_STRING;
-  result_bind[0].buffer = username;
-  result_bind[0].buffer_length = sizeof(username);
-  result_bind[0].length = &username_length;
-  result_bind[0].is_null = &is_null;
-
-  if (mysql_stmt_bind_result(stmt, result_bind) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to bind mariadb admin list result: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    g_ptr_array_unref(usernames);
-    return NULL;
-  }
-
-  while ((fetch_rc = mysql_stmt_fetch(stmt)) == 0 || fetch_rc == MYSQL_DATA_TRUNCATED) {
-    username[MIN(username_length, sizeof(username) - 1)] = '\0';
-    if (!is_null) {
-      g_ptr_array_add(usernames, g_strdup(username));
+  for (gint row = 0; row < gda_data_model_get_n_rows(model); row++) {
+    const GValue *value = gda_data_model_get_value_at(model, 0, row, error);
+    if (value == NULL) {
+      g_object_unref(model);
+      g_ptr_array_unref(usernames);
+      return NULL;
     }
+    g_ptr_array_add(usernames, g_strdup(g_value_get_string(value)));
   }
 
-  if (fetch_rc != MYSQL_NO_DATA) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to fetch mariadb admin list: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    g_ptr_array_unref(usernames);
-    return NULL;
-  }
-
-  mysql_stmt_close(stmt);
+  g_object_unref(model);
   return usernames;
-}
-
-static gboolean
-mariadb_fetch_password_hash(PhilatelistDb *db,
-                            const gchar *username,
-                            gchar **password_hash,
-                            GError **error)
-{
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND params[1];
-  MYSQL_BIND result_bind[1];
-  unsigned long username_length = (unsigned long) strlen(username);
-  gchar hash[crypto_pwhash_STRBYTES];
-  unsigned long hash_length = 0;
-  my_bool is_null = 0;
-  int fetch_rc = 0;
-
-  *password_hash = NULL;
-
-  if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb password lookup");
-    return FALSE;
-  }
-
-  memset(params, 0, sizeof(params));
-  memset(result_bind, 0, sizeof(result_bind));
-  memset(hash, 0, sizeof(hash));
-
-  if (mysql_stmt_prepare(stmt,
-                         "SELECT password_hash FROM admin_users WHERE username = ? LIMIT 1",
-                         (unsigned long) strlen("SELECT password_hash FROM admin_users WHERE username = ? LIMIT 1")) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare mariadb password lookup: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  params[0].buffer_type = MYSQL_TYPE_STRING;
-  params[0].buffer = (char *) username;
-  params[0].buffer_length = username_length;
-  params[0].length = &username_length;
-  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to execute mariadb password lookup: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  result_bind[0].buffer_type = MYSQL_TYPE_STRING;
-  result_bind[0].buffer = hash;
-  result_bind[0].buffer_length = sizeof(hash);
-  result_bind[0].length = &hash_length;
-  result_bind[0].is_null = &is_null;
-  if (mysql_stmt_bind_result(stmt, result_bind) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to bind mariadb password result: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  fetch_rc = mysql_stmt_fetch(stmt);
-  if (fetch_rc == 0 || fetch_rc == MYSQL_DATA_TRUNCATED) {
-    hash[MIN(hash_length, sizeof(hash) - 1)] = '\0';
-    if (!is_null) {
-      *password_hash = g_strdup(hash);
-    }
-  } else if (fetch_rc != MYSQL_NO_DATA) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to fetch mariadb password hash: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  mysql_stmt_close(stmt);
-  return TRUE;
-}
-
-static gboolean
-mariadb_update_password(PhilatelistDb *db,
-                        const gchar *username,
-                        const gchar *password_hash,
-                        gboolean *updated,
-                        GError **error)
-{
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND params[2];
-  unsigned long username_length = (unsigned long) strlen(username);
-  unsigned long hash_length = (unsigned long) strlen(password_hash);
-
-  *updated = FALSE;
-
-  if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb password update");
-    return FALSE;
-  }
-
-  memset(params, 0, sizeof(params));
-  if (mysql_stmt_prepare(stmt,
-                         "UPDATE admin_users SET password_hash = ? WHERE username = ?",
-                         (unsigned long) strlen("UPDATE admin_users SET password_hash = ? WHERE username = ?")) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare mariadb password update: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  params[0].buffer_type = MYSQL_TYPE_STRING;
-  params[0].buffer = (char *) password_hash;
-  params[0].buffer_length = hash_length;
-  params[0].length = &hash_length;
-  params[1].buffer_type = MYSQL_TYPE_STRING;
-  params[1].buffer = (char *) username;
-  params[1].buffer_length = username_length;
-  params[1].length = &username_length;
-
-  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to execute mariadb password update: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  *updated = mysql_stmt_affected_rows(stmt) > 0;
-  mysql_stmt_close(stmt);
-  return TRUE;
-}
-
-static gboolean
-mariadb_delete_admin(PhilatelistDb *db,
-                     const gchar *username,
-                     gboolean *deleted,
-                     GError **error)
-{
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND params[1];
-  unsigned long username_length = (unsigned long) strlen(username);
-
-  *deleted = FALSE;
-
-  if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb admin delete");
-    return FALSE;
-  }
-
-  memset(params, 0, sizeof(params));
-  if (mysql_stmt_prepare(stmt,
-                         "DELETE FROM admin_users WHERE username = ?",
-                         (unsigned long) strlen("DELETE FROM admin_users WHERE username = ?")) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare mariadb admin delete: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  params[0].buffer_type = MYSQL_TYPE_STRING;
-  params[0].buffer = (char *) username;
-  params[0].buffer_length = username_length;
-  params[0].length = &username_length;
-
-  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to execute mariadb admin delete: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  *deleted = mysql_stmt_affected_rows(stmt) > 0;
-  mysql_stmt_close(stmt);
-  return TRUE;
 }
 
 GQuark
@@ -687,9 +206,12 @@ philatelist_auth_create_admin(const PhilatelistConfig *config,
                               const gchar *password,
                               GError **error)
 {
-  PhilatelistDb *db = NULL;
+  PhilatelistOrm *orm = NULL;
   gchar *normalized_username = NULL;
   gchar *password_hash = NULL;
+  gchar *existing_hash = NULL;
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
   gboolean ok = FALSE;
 
   if (!normalize_username(username, &normalized_username, error) ||
@@ -699,22 +221,56 @@ philatelist_auth_create_admin(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  db = philatelist_db_open(config, error);
-  if (db == NULL) {
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
     g_free(normalized_username);
     g_free(password_hash);
     return FALSE;
   }
 
-  if (db->backend == PHILATELIST_DB_BACKEND_SQLITE) {
-    ok = sqlite_create_admin(db, normalized_username, password_hash, error);
-  } else {
-    ok = mariadb_create_admin(db, normalized_username, password_hash, error);
+  if (!auth_lookup_password_hash(orm, normalized_username, &existing_hash, error)) {
+    philatelist_orm_close(orm);
+    g_free(normalized_username);
+    g_free(password_hash);
+    g_free(existing_hash);
+    return FALSE;
   }
 
-  philatelist_db_close(db);
+  if (existing_hash != NULL) {
+    g_set_error(error,
+                PHILATELIST_AUTH_ERROR,
+                PHILATELIST_AUTH_ERROR_ALREADY_EXISTS,
+                "admin user already exists: %s",
+                normalized_username);
+    philatelist_orm_close(orm);
+    g_free(normalized_username);
+    g_free(password_hash);
+    g_free(existing_hash);
+    return FALSE;
+  }
+
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "INSERT INTO admin_users(username, password_hash) "
+                                         "VALUES (##username::gchararray, ##password_hash::gchararray)",
+                                         &params,
+                                         error);
+  if (stmt != NULL &&
+      gda_set_set_holder_value(params, error, "username", normalized_username, NULL) &&
+      gda_set_set_holder_value(params, error, "password_hash", password_hash, NULL) &&
+      philatelist_orm_statement_execute_non_select(orm, stmt, params, error) == 1) {
+    ok = TRUE;
+  }
+
+  if (params != NULL) {
+    g_object_unref(params);
+  }
+  if (stmt != NULL) {
+    g_object_unref(stmt);
+  }
+  philatelist_orm_close(orm);
   g_free(normalized_username);
   g_free(password_hash);
+  g_free(existing_hash);
   return ok;
 }
 
@@ -722,20 +278,15 @@ GPtrArray *
 philatelist_auth_list_admin_usernames(const PhilatelistConfig *config,
                                       GError **error)
 {
-  PhilatelistDb *db = philatelist_db_open(config, error);
+  PhilatelistOrm *orm = philatelist_orm_open(config, error);
   GPtrArray *result = NULL;
 
-  if (db == NULL) {
+  if (orm == NULL) {
     return NULL;
   }
 
-  if (db->backend == PHILATELIST_DB_BACKEND_SQLITE) {
-    result = sqlite_list_admins(db, error);
-  } else {
-    result = mariadb_list_admins(db, error);
-  }
-
-  philatelist_db_close(db);
+  result = auth_list_admins_with_orm(orm, error);
+  philatelist_orm_close(orm);
   return result;
 }
 
@@ -746,10 +297,12 @@ philatelist_auth_set_admin_password(const PhilatelistConfig *config,
                                     gboolean *updated,
                                     GError **error)
 {
-  PhilatelistDb *db = NULL;
+  PhilatelistOrm *orm = NULL;
   gchar *normalized_username = NULL;
   gchar *password_hash = NULL;
-  gboolean ok = FALSE;
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  gint changed = 0;
 
   g_return_val_if_fail(updated != NULL, FALSE);
   *updated = FALSE;
@@ -761,23 +314,40 @@ philatelist_auth_set_admin_password(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  db = philatelist_db_open(config, error);
-  if (db == NULL) {
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
     g_free(normalized_username);
     g_free(password_hash);
     return FALSE;
   }
 
-  if (db->backend == PHILATELIST_DB_BACKEND_SQLITE) {
-    ok = sqlite_update_password(db, normalized_username, password_hash, updated, error);
-  } else {
-    ok = mariadb_update_password(db, normalized_username, password_hash, updated, error);
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "UPDATE admin_users SET password_hash = ##password_hash::gchararray "
+                                         "WHERE username = ##username::gchararray",
+                                         &params,
+                                         error);
+  if (stmt != NULL &&
+      gda_set_set_holder_value(params, error, "password_hash", password_hash, NULL) &&
+      gda_set_set_holder_value(params, error, "username", normalized_username, NULL)) {
+    changed = philatelist_orm_statement_execute_non_select(orm, stmt, params, error);
   }
 
-  philatelist_db_close(db);
+  if (params != NULL) {
+    g_object_unref(params);
+  }
+  if (stmt != NULL) {
+    g_object_unref(stmt);
+  }
+  philatelist_orm_close(orm);
   g_free(normalized_username);
   g_free(password_hash);
-  return ok;
+
+  if (changed < 0) {
+    return FALSE;
+  }
+
+  *updated = changed > 0;
+  return TRUE;
 }
 
 gboolean
@@ -786,9 +356,11 @@ philatelist_auth_delete_admin(const PhilatelistConfig *config,
                               gboolean *deleted,
                               GError **error)
 {
-  PhilatelistDb *db = NULL;
+  PhilatelistOrm *orm = NULL;
   gchar *normalized_username = NULL;
-  gboolean ok = FALSE;
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  gint changed = 0;
 
   g_return_val_if_fail(deleted != NULL, FALSE);
   *deleted = FALSE;
@@ -798,21 +370,36 @@ philatelist_auth_delete_admin(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  db = philatelist_db_open(config, error);
-  if (db == NULL) {
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
     g_free(normalized_username);
     return FALSE;
   }
 
-  if (db->backend == PHILATELIST_DB_BACKEND_SQLITE) {
-    ok = sqlite_delete_admin(db, normalized_username, deleted, error);
-  } else {
-    ok = mariadb_delete_admin(db, normalized_username, deleted, error);
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "DELETE FROM admin_users WHERE username = ##username::gchararray",
+                                         &params,
+                                         error);
+  if (stmt != NULL &&
+      gda_set_set_holder_value(params, error, "username", normalized_username, NULL)) {
+    changed = philatelist_orm_statement_execute_non_select(orm, stmt, params, error);
   }
 
-  philatelist_db_close(db);
+  if (params != NULL) {
+    g_object_unref(params);
+  }
+  if (stmt != NULL) {
+    g_object_unref(stmt);
+  }
+  philatelist_orm_close(orm);
   g_free(normalized_username);
-  return ok;
+
+  if (changed < 0) {
+    return FALSE;
+  }
+
+  *deleted = changed > 0;
+  return TRUE;
 }
 
 gboolean
@@ -822,7 +409,7 @@ philatelist_auth_authenticate_admin(const PhilatelistConfig *config,
                                     gboolean *authenticated,
                                     GError **error)
 {
-  PhilatelistDb *db = NULL;
+  PhilatelistOrm *orm = NULL;
   gchar *normalized_username = NULL;
   gchar *password_hash = NULL;
   gboolean ok = FALSE;
@@ -837,23 +424,18 @@ philatelist_auth_authenticate_admin(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  db = philatelist_db_open(config, error);
-  if (db == NULL) {
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
     g_free(normalized_username);
     return FALSE;
   }
 
-  if (db->backend == PHILATELIST_DB_BACKEND_SQLITE) {
-    ok = sqlite_fetch_password_hash(db, normalized_username, &password_hash, error);
-  } else {
-    ok = mariadb_fetch_password_hash(db, normalized_username, &password_hash, error);
-  }
-
+  ok = auth_lookup_password_hash(orm, normalized_username, &password_hash, error);
   if (ok && password_hash != NULL) {
     *authenticated = philatelist_auth_verify_password(password, password_hash);
   }
 
-  philatelist_db_close(db);
+  philatelist_orm_close(orm);
   g_free(password_hash);
   g_free(normalized_username);
   return ok;

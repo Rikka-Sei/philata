@@ -102,6 +102,7 @@ int
 main(int argc, char **argv)
 {
   g_test_init(&argc, &argv, NULL);
+  g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
 
   g_test_add_func("/session/create-and-validate-admin-session",
                   test_create_and_validate_admin_session);

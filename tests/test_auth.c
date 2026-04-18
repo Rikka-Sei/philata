@@ -146,6 +146,7 @@ int
 main(int argc, char **argv)
 {
   g_test_init(&argc, &argv, NULL);
+  g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
 
   g_test_add_func("/auth/password/hash-and-verify-roundtrip",
                   test_hash_and_verify_password_roundtrip);

@@ -2,8 +2,8 @@
 
 #include <sodium.h>
 
-#include "db_internal.h"
 #include "philatelist/input.h"
+#include "philatelist/orm.h"
 
 #define PHILATELIST_SESSION_TOKEN_BYTES 32
 #define PHILATELIST_SESSION_TOKEN_HEX_BYTES ((PHILATELIST_SESSION_TOKEN_BYTES * 2) + 1)
@@ -87,368 +87,100 @@ generate_session_token(GError **error)
   return token;
 }
 
-static gboolean
-sqlite_lookup_admin_id(PhilatelistDb *db,
-                       const gchar *username,
-                       gint64 *admin_id,
-                       GError **error)
+static gint64
+value_as_int64(const GValue *value)
 {
-  sqlite3_stmt *stmt = NULL;
-  int rc = SQLITE_ERROR;
+  if (G_VALUE_HOLDS_INT64(value)) {
+    return g_value_get_int64(value);
+  }
+  if (G_VALUE_HOLDS_INT(value)) {
+    return (gint64) g_value_get_int(value);
+  }
+  if (G_VALUE_HOLDS_UINT(value)) {
+    return (gint64) g_value_get_uint(value);
+  }
+  if (G_VALUE_HOLDS_UINT64(value)) {
+    return (gint64) g_value_get_uint64(value);
+  }
+  if (G_VALUE_HOLDS_LONG(value)) {
+    return (gint64) g_value_get_long(value);
+  }
+  if (G_VALUE_HOLDS_ULONG(value)) {
+    return (gint64) g_value_get_ulong(value);
+  }
+
+  return 0;
+}
+
+static gboolean
+lookup_admin_id(PhilatelistOrm *orm,
+                const gchar *username,
+                gint64 *admin_id,
+                GError **error)
+{
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  GdaDataModel *model = NULL;
+  const GValue *value = NULL;
 
   *admin_id = 0;
 
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "SELECT id FROM admin_users WHERE username = ? LIMIT 1",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite admin id lookup");
-    return FALSE;
-  }
-
-  sqlite3_bind_text(stmt, 1, username, -1, SQLITE_TRANSIENT);
-  rc = sqlite3_step(stmt);
-  if (rc == SQLITE_ROW) {
-    *admin_id = sqlite3_column_int64(stmt, 0);
-  } else if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to fetch sqlite admin id");
-    sqlite3_finalize(stmt);
-    return FALSE;
-  }
-
-  sqlite3_finalize(stmt);
-  return TRUE;
-}
-
-static gboolean
-sqlite_insert_session(PhilatelistDb *db,
-                      gint64 admin_id,
-                      const gchar *session_token,
-                      GError **error)
-{
-  sqlite3_stmt *stmt = NULL;
-  int rc = SQLITE_ERROR;
-
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "INSERT INTO admin_sessions(admin_user_id, session_token, expires_at) "
-                          "VALUES (?, ?, datetime('now', '+1 day'))",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite session insert");
-    return FALSE;
-  }
-
-  sqlite3_bind_int64(stmt, 1, admin_id);
-  sqlite3_bind_text(stmt, 2, session_token, -1, SQLITE_TRANSIENT);
-  rc = sqlite3_step(stmt);
-  if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to insert sqlite session");
-    sqlite3_finalize(stmt);
-    return FALSE;
-  }
-
-  sqlite3_finalize(stmt);
-  return TRUE;
-}
-
-static gboolean
-sqlite_validate_session(PhilatelistDb *db,
-                        const gchar *session_token,
-                        gchar **username,
-                        GError **error)
-{
-  sqlite3_stmt *stmt = NULL;
-  int rc = SQLITE_ERROR;
-
-  *username = NULL;
-
-  rc = sqlite3_prepare_v2(db->handle.sqlite,
-                          "SELECT admin_users.username "
-                          "FROM admin_sessions "
-                          "JOIN admin_users ON admin_users.id = admin_sessions.admin_user_id "
-                          "WHERE admin_sessions.session_token = ? "
-                          "AND admin_sessions.expires_at > CURRENT_TIMESTAMP "
-                          "LIMIT 1",
-                          -1,
-                          &stmt,
-                          NULL);
-  if (rc != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare sqlite session validation");
-    return FALSE;
-  }
-
-  sqlite3_bind_text(stmt, 1, session_token, -1, SQLITE_TRANSIENT);
-  rc = sqlite3_step(stmt);
-  if (rc == SQLITE_ROW) {
-    const gchar *value = (const gchar *) sqlite3_column_text(stmt, 0);
-    *username = g_strdup(value != NULL ? value : "");
-  } else if (rc != SQLITE_DONE) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to validate sqlite session");
-    sqlite3_finalize(stmt);
-    return FALSE;
-  }
-
-  sqlite3_finalize(stmt);
-  return TRUE;
-}
-
-static gboolean
-mariadb_lookup_admin_id(PhilatelistDb *db,
-                        const gchar *username,
-                        gint64 *admin_id,
-                        GError **error)
-{
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND params[1];
-  MYSQL_BIND results[1];
-  unsigned long username_length = (unsigned long) strlen(username);
-  my_ulonglong id_value = 0;
-  int fetch_rc = 0;
-
-  *admin_id = 0;
-
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "SELECT id FROM admin_users WHERE username = ##username::gchararray LIMIT 1",
+                                         &params,
+                                         error);
   if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb admin id lookup");
     return FALSE;
   }
 
-  memset(params, 0, sizeof(params));
-  memset(results, 0, sizeof(results));
-  if (mysql_stmt_prepare(stmt,
-                         "SELECT id FROM admin_users WHERE username = ? LIMIT 1",
-                         (unsigned long) strlen("SELECT id FROM admin_users WHERE username = ? LIMIT 1")) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare mariadb admin id lookup: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
+  if (!gda_set_set_holder_value(params, error, "username", username, NULL)) {
+    g_object_unref(params);
+    g_object_unref(stmt);
     return FALSE;
   }
 
-  params[0].buffer_type = MYSQL_TYPE_STRING;
-  params[0].buffer = (char *) username;
-  params[0].buffer_length = username_length;
-  params[0].length = &username_length;
-  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to execute mariadb admin id lookup: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
+  model = philatelist_orm_statement_execute_select(orm, stmt, params, error);
+  g_object_unref(params);
+  g_object_unref(stmt);
+  if (model == NULL) {
     return FALSE;
   }
 
-  results[0].buffer_type = MYSQL_TYPE_LONGLONG;
-  results[0].buffer = &id_value;
-  results[0].is_unsigned = 1;
-  if (mysql_stmt_bind_result(stmt, results) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to bind mariadb admin id result: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  fetch_rc = mysql_stmt_fetch(stmt);
-  if (fetch_rc == 0) {
-    *admin_id = (gint64) id_value;
-  } else if (fetch_rc != MYSQL_NO_DATA) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to fetch mariadb admin id: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  mysql_stmt_close(stmt);
-  return TRUE;
-}
-
-static gboolean
-mariadb_insert_session(PhilatelistDb *db,
-                       gint64 admin_id,
-                       const gchar *session_token,
-                       GError **error)
-{
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND params[2];
-  my_ulonglong id_value = (my_ulonglong) admin_id;
-  unsigned long token_length = (unsigned long) strlen(session_token);
-
-  if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb session insert");
-    return FALSE;
-  }
-
-  memset(params, 0, sizeof(params));
-  if (mysql_stmt_prepare(stmt,
-                         "INSERT INTO admin_sessions(admin_user_id, session_token, expires_at) "
-                         "VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY))",
-                         (unsigned long) strlen("INSERT INTO admin_sessions(admin_user_id, session_token, expires_at) "
-                                                "VALUES (?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 1 DAY))")) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare mariadb session insert: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  params[0].buffer_type = MYSQL_TYPE_LONGLONG;
-  params[0].buffer = &id_value;
-  params[0].is_unsigned = 1;
-  params[1].buffer_type = MYSQL_TYPE_STRING;
-  params[1].buffer = (char *) session_token;
-  params[1].buffer_length = token_length;
-  params[1].length = &token_length;
-
-  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to insert mariadb session: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  mysql_stmt_close(stmt);
-  return TRUE;
-}
-
-static gboolean
-mariadb_validate_session(PhilatelistDb *db,
-                         const gchar *session_token,
-                         gchar **username,
-                         GError **error)
-{
-  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
-  MYSQL_BIND params[1];
-  MYSQL_BIND results[1];
-  unsigned long token_length = (unsigned long) strlen(session_token);
-  gchar username_buffer[256];
-  unsigned long username_length = 0;
-  my_bool is_null = 0;
-  int fetch_rc = 0;
-
-  *username = NULL;
-
-  if (stmt == NULL) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to initialize mariadb session validation");
-    return FALSE;
-  }
-
-  memset(params, 0, sizeof(params));
-  memset(results, 0, sizeof(results));
-  memset(username_buffer, 0, sizeof(username_buffer));
-
-  if (mysql_stmt_prepare(stmt,
-                         "SELECT admin_users.username "
-                         "FROM admin_sessions "
-                         "JOIN admin_users ON admin_users.id = admin_sessions.admin_user_id "
-                         "WHERE admin_sessions.session_token = ? "
-                         "AND admin_sessions.expires_at > UTC_TIMESTAMP() "
-                         "LIMIT 1",
-                         (unsigned long) strlen("SELECT admin_users.username "
-                                                "FROM admin_sessions "
-                                                "JOIN admin_users ON admin_users.id = admin_sessions.admin_user_id "
-                                                "WHERE admin_sessions.session_token = ? "
-                                                "AND admin_sessions.expires_at > UTC_TIMESTAMP() "
-                                                "LIMIT 1")) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to prepare mariadb session validation: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  params[0].buffer_type = MYSQL_TYPE_STRING;
-  params[0].buffer = (char *) session_token;
-  params[0].buffer_length = token_length;
-  params[0].length = &token_length;
-  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to execute mariadb session validation: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  results[0].buffer_type = MYSQL_TYPE_STRING;
-  results[0].buffer = username_buffer;
-  results[0].buffer_length = sizeof(username_buffer);
-  results[0].length = &username_length;
-  results[0].is_null = &is_null;
-  if (mysql_stmt_bind_result(stmt, results) != 0) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to bind mariadb session validation result: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
-  }
-
-  fetch_rc = mysql_stmt_fetch(stmt);
-  if (fetch_rc == 0 || fetch_rc == MYSQL_DATA_TRUNCATED) {
-    username_buffer[MIN(username_length, sizeof(username_buffer) - 1)] = '\0';
-    if (!is_null) {
-      *username = g_strdup(username_buffer);
+  if (gda_data_model_get_n_rows(model) > 0) {
+    value = gda_data_model_get_value_at(model, 0, 0, error);
+    if (value != NULL) {
+      *admin_id = value_as_int64(value);
     }
-  } else if (fetch_rc != MYSQL_NO_DATA) {
-    g_set_error(error,
-                PHILATELIST_DB_ERROR,
-                PHILATELIST_DB_ERROR_QUERY_FAILED,
-                "failed to fetch mariadb session validation: %s",
-                mysql_stmt_error(stmt));
-    mysql_stmt_close(stmt);
-    return FALSE;
   }
 
-  mysql_stmt_close(stmt);
-  return TRUE;
+  g_object_unref(model);
+  return error == NULL || *error == NULL;
+}
+
+static gchar *
+timestamp_plus_one_day(void)
+{
+  GDateTime *now = g_date_time_new_now_utc();
+  GDateTime *future = g_date_time_add_days(now, 1);
+  gchar *text = g_date_time_format(future, "%Y-%m-%dT%H:%M:%SZ");
+
+  g_date_time_unref(future);
+  g_date_time_unref(now);
+  return text;
+}
+
+static GDateTime *
+parse_timestamp_value(const gchar *text)
+{
+  if (text == NULL) {
+    return NULL;
+  }
+
+  if (strchr(text, 'T') != NULL) {
+    return g_date_time_new_from_iso8601(text, NULL);
+  }
+
+  return NULL;
 }
 
 GQuark
@@ -463,10 +195,13 @@ philatelist_session_create_for_admin(const PhilatelistConfig *config,
                                      gchar **session_token,
                                      GError **error)
 {
-  PhilatelistDb *db = NULL;
+  PhilatelistOrm *orm = NULL;
   gchar *normalized_username = NULL;
   gchar *generated_token = NULL;
+  gchar *expires_at = NULL;
   gint64 admin_id = 0;
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
   gboolean ok = FALSE;
 
   g_return_val_if_fail(session_token != NULL, FALSE);
@@ -483,30 +218,45 @@ philatelist_session_create_for_admin(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  db = philatelist_db_open(config, error);
-  if (db == NULL) {
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
     g_free(normalized_username);
     g_free(generated_token);
     return FALSE;
   }
 
-  if (db->backend == PHILATELIST_DB_BACKEND_SQLITE) {
-    ok = sqlite_lookup_admin_id(db, normalized_username, &admin_id, error) &&
-         admin_id != 0 &&
-         sqlite_insert_session(db, admin_id, generated_token, error);
-  } else {
-    ok = mariadb_lookup_admin_id(db, normalized_username, &admin_id, error) &&
-         admin_id != 0 &&
-         mariadb_insert_session(db, admin_id, generated_token, error);
+  if (!lookup_admin_id(orm, normalized_username, &admin_id, error) || admin_id == 0) {
+    philatelist_orm_close(orm);
+    g_free(normalized_username);
+    g_free(generated_token);
+    return FALSE;
   }
 
-  if (ok) {
+  expires_at = timestamp_plus_one_day();
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "INSERT INTO admin_sessions(admin_user_id, session_token, expires_at) "
+                                         "VALUES (##admin_id::gint64, ##session_token::gchararray, ##expires_at::gchararray)",
+                                         &params,
+                                         error);
+  if (stmt != NULL &&
+      gda_set_set_holder_value(params, error, "admin_id", admin_id, NULL) &&
+      gda_set_set_holder_value(params, error, "session_token", generated_token, NULL) &&
+      gda_set_set_holder_value(params, error, "expires_at", expires_at, NULL) &&
+      philatelist_orm_statement_execute_non_select(orm, stmt, params, error) == 1) {
     *session_token = g_strdup(generated_token);
+    ok = TRUE;
   }
 
-  philatelist_db_close(db);
+  if (params != NULL) {
+    g_object_unref(params);
+  }
+  if (stmt != NULL) {
+    g_object_unref(stmt);
+  }
+  philatelist_orm_close(orm);
   g_free(normalized_username);
   g_free(generated_token);
+  g_free(expires_at);
   return ok;
 }
 
@@ -516,7 +266,14 @@ philatelist_session_validate(const PhilatelistConfig *config,
                              gchar **username,
                              GError **error)
 {
-  PhilatelistDb *db = NULL;
+  PhilatelistOrm *orm = NULL;
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  GdaDataModel *model = NULL;
+  const GValue *username_value = NULL;
+  const GValue *expires_value = NULL;
+  GDateTime *now = NULL;
+  GDateTime *expires_at = NULL;
   gboolean ok = FALSE;
 
   g_return_val_if_fail(username != NULL, FALSE);
@@ -526,17 +283,59 @@ philatelist_session_validate(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  db = philatelist_db_open(config, error);
-  if (db == NULL) {
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
     return FALSE;
   }
 
-  if (db->backend == PHILATELIST_DB_BACKEND_SQLITE) {
-    ok = sqlite_validate_session(db, session_token, username, error);
-  } else {
-    ok = mariadb_validate_session(db, session_token, username, error);
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "SELECT admin_users.username, admin_sessions.expires_at "
+                                         "FROM admin_sessions "
+                                         "JOIN admin_users ON admin_users.id = admin_sessions.admin_user_id "
+                                         "WHERE admin_sessions.session_token = ##session_token::gchararray "
+                                         "LIMIT 1",
+                                         &params,
+                                         error);
+  if (stmt == NULL) {
+    philatelist_orm_close(orm);
+    return FALSE;
   }
 
-  philatelist_db_close(db);
+  if (!gda_set_set_holder_value(params, error, "session_token", session_token, NULL)) {
+    g_object_unref(params);
+    g_object_unref(stmt);
+    philatelist_orm_close(orm);
+    return FALSE;
+  }
+
+  model = philatelist_orm_statement_execute_select(orm, stmt, params, error);
+  g_object_unref(params);
+  g_object_unref(stmt);
+  if (model == NULL) {
+    philatelist_orm_close(orm);
+    return FALSE;
+  }
+
+  if (gda_data_model_get_n_rows(model) > 0) {
+    username_value = gda_data_model_get_value_at(model, 0, 0, error);
+    expires_value = gda_data_model_get_value_at(model, 1, 0, error);
+    if (username_value != NULL && expires_value != NULL) {
+      expires_at = parse_timestamp_value(g_value_get_string(expires_value));
+      now = g_date_time_new_now_utc();
+      if (expires_at != NULL && g_date_time_compare(expires_at, now) > 0) {
+        *username = g_strdup(g_value_get_string(username_value));
+      }
+    }
+  }
+
+  ok = error == NULL || *error == NULL;
+  if (now != NULL) {
+    g_date_time_unref(now);
+  }
+  if (expires_at != NULL) {
+    g_date_time_unref(expires_at);
+  }
+  g_object_unref(model);
+  philatelist_orm_close(orm);
   return ok;
 }

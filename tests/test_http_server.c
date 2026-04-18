@@ -449,6 +449,7 @@ int
 main(int argc, char **argv)
 {
   g_test_init(&argc, &argv, NULL);
+  g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
 
   g_test_add_func("/http/dispatch/public-homepage", test_dispatches_public_homepage);
   g_test_add_func("/http/dispatch/admin-login-form", test_dispatches_admin_login_form);
