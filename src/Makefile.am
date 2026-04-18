@@ -18,12 +18,14 @@ BUILT_SOURCES = templates_builtin.c
 CLEANFILES = templates_builtin.c
 
 bin_PROGRAMS = \
+	philatelist-admin \
 	philatelist-migrate \
 	philatelistd
 
 noinst_LTLIBRARIES = libphilatelist.la
 
 libphilatelist_la_SOURCES = \
+	auth.c \
 	config.c \
 	db.c \
 	db_mariadb.c \
@@ -38,6 +40,7 @@ libphilatelist_la_SOURCES = \
 	templates_builtin.c
 
 nobase_noinst_HEADERS = \
+	$(top_srcdir)/include/philatelist/auth.h \
 	$(top_srcdir)/include/philatelist/config.h \
 	$(top_srcdir)/include/philatelist/db.h \
 	$(top_srcdir)/include/philatelist/gemini_server.h \
@@ -51,6 +54,11 @@ nobase_noinst_HEADERS = \
 
 templates_builtin.c: $(top_srcdir)/tools/embed-templates.sh $(BUILTIN_TEMPLATE_FILES)
 	$(SHELL) $(top_srcdir)/tools/embed-templates.sh $(top_srcdir)/templates/builtin $@ $(BUILTIN_TEMPLATE_FILES)
+
+philatelist_admin_SOURCES = cli_admin.c
+philatelist_admin_LDADD = \
+	libphilatelist.la \
+	$(PHILATELIST_DEPS_LIBS)
 
 philatelist_migrate_SOURCES = cli_migrate.c
 philatelist_migrate_LDADD = \

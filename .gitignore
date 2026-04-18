@@ -52,6 +52,7 @@ docs/philatelist_collection_web_application_requirements_design_specification.md
 /.libs/
 /src/.deps/
 /src/.libs/
+/src/philatelist-admin
 /src/philatelist-migrate
 /src/philatelistd
 /src/templates_builtin.c

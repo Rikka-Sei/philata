@@ -8,6 +8,7 @@ LDADD = \
 	$(PHILATELIST_DEPS_LIBS)
 
 check_PROGRAMS = \
+	test_auth \
 	test_config \
 	test_db \
 	test_gemini_server \
@@ -21,6 +22,7 @@ check_PROGRAMS = \
 TESTS = $(check_PROGRAMS)
 
 test_config_SOURCES = test_config.c
+test_auth_SOURCES = test_auth.c
 test_db_SOURCES = test_db.c
 test_gemini_server_SOURCES = test_gemini_server.c
 test_http_server_SOURCES = test_http_server.c
