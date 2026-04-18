@@ -17,6 +17,7 @@ check_PROGRAMS = \
 	test_image_policy \
 	test_input \
 	test_migrate \
+	test_orm \
 	test_render \
 	test_routes \
 	test_search \
@@ -37,6 +38,7 @@ test_http_server_SOURCES = test_http_server.c
 test_image_policy_SOURCES = test_image_policy.c
 test_input_SOURCES = test_input.c
 test_migrate_SOURCES = test_migrate.c
+test_orm_SOURCES = test_orm.c
 test_render_SOURCES = test_render.c
 test_routes_SOURCES = test_routes.c
 test_search_SOURCES = test_search.c

@@ -50,6 +50,7 @@ libphilatelist_la_SOURCES = \
 	image_policy.c \
 	input.c \
 	migrate.c \
+	orm.c \
 	render.c \
 	routes.c \
 	search.c \
@@ -70,6 +71,7 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/image_policy.h \
 	$(top_srcdir)/include/philatelist/input.h \
 	$(top_srcdir)/include/philatelist/migrate.h \
+	$(top_srcdir)/include/philatelist/orm.h \
 	$(top_srcdir)/include/philatelist/render.h \
 	$(top_srcdir)/include/philatelist/routes.h \
 	$(top_srcdir)/include/philatelist/search.h \

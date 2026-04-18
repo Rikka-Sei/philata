@@ -1,0 +1,246 @@
+#include "philatelist/orm.h"
+
+struct _PhilatelistOrm {
+  GdaConnection *connection;
+  gchar *provider_name;
+};
+
+static gchar *
+build_connection_string(const PhilatelistConfig *config)
+{
+  switch (config->db_backend) {
+    case PHILATELIST_DB_BACKEND_SQLITE: {
+      gchar *dir = g_path_get_dirname(config->sqlite_path);
+      gchar *base = g_path_get_basename(config->sqlite_path);
+      gchar *dot = strrchr(base, '.');
+      gchar *cnc_string = NULL;
+
+      if (dot != NULL && g_strcmp0(dot, ".db") == 0) {
+        *dot = '\0';
+      }
+
+      cnc_string = g_strdup_printf("DB_DIR=%s;DB_NAME=%s", dir, base);
+      g_free(dir);
+      g_free(base);
+      return cnc_string;
+    }
+    case PHILATELIST_DB_BACKEND_MARIADB:
+      return g_strdup_printf("HOST=%s;PORT=%u;DB_NAME=%s",
+                             config->mariadb_host,
+                             config->mariadb_port,
+                             config->mariadb_database);
+    default:
+      return NULL;
+  }
+}
+
+static gchar *
+build_auth_string(const PhilatelistConfig *config)
+{
+  switch (config->db_backend) {
+    case PHILATELIST_DB_BACKEND_SQLITE:
+      return NULL;
+    case PHILATELIST_DB_BACKEND_MARIADB:
+      return g_strdup_printf("USERNAME=%s;PASSWORD=%s",
+                             config->mariadb_user,
+                             config->mariadb_password);
+    default:
+      return NULL;
+  }
+}
+
+const gchar *
+philatelist_orm_provider_name_for_backend(PhilatelistDbBackend backend)
+{
+  switch (backend) {
+    case PHILATELIST_DB_BACKEND_SQLITE:
+      return "SQLite";
+    case PHILATELIST_DB_BACKEND_MARIADB:
+      return "MySQL";
+    default:
+      return NULL;
+  }
+}
+
+GQuark
+philatelist_orm_error_quark(void)
+{
+  return g_quark_from_static_string("philatelist-orm-error");
+}
+
+PhilatelistOrm *
+philatelist_orm_open(const PhilatelistConfig *config,
+                     GError **error)
+{
+  PhilatelistOrm *orm = NULL;
+  const gchar *provider_name = NULL;
+  gchar *cnc_string = NULL;
+  gchar *auth_string = NULL;
+
+  if (config == NULL) {
+    g_set_error(error,
+                PHILATELIST_ORM_ERROR,
+                PHILATELIST_ORM_ERROR_INVALID_CONFIG,
+                "configuration is required");
+    return NULL;
+  }
+
+  provider_name = philatelist_orm_provider_name_for_backend(config->db_backend);
+  if (provider_name == NULL) {
+    g_set_error(error,
+                PHILATELIST_ORM_ERROR,
+                PHILATELIST_ORM_ERROR_NO_PROVIDER,
+                "no provider configured for backend");
+    return NULL;
+  }
+
+  cnc_string = build_connection_string(config);
+  auth_string = build_auth_string(config);
+  orm = g_new0(PhilatelistOrm, 1);
+  orm->provider_name = g_strdup(provider_name);
+  orm->connection = gda_connection_open_from_string(provider_name,
+                                                    cnc_string,
+                                                    auth_string,
+                                                    GDA_CONNECTION_OPTIONS_NONE,
+                                                    error);
+  g_free(cnc_string);
+  g_free(auth_string);
+
+  if (orm->connection == NULL) {
+    g_free(orm->provider_name);
+    g_free(orm);
+    return NULL;
+  }
+
+  return orm;
+}
+
+const gchar *
+philatelist_orm_provider_name(const PhilatelistOrm *orm)
+{
+  g_return_val_if_fail(orm != NULL, NULL);
+  return orm->provider_name;
+}
+
+GdaConnection *
+philatelist_orm_connection(const PhilatelistOrm *orm)
+{
+  g_return_val_if_fail(orm != NULL, NULL);
+  return orm->connection;
+}
+
+GdaStatement *
+philatelist_orm_parse_statement(PhilatelistOrm *orm,
+                                const gchar *sql,
+                                GdaSet **params,
+                                GError **error)
+{
+  GdaStatement *stmt = NULL;
+
+  g_return_val_if_fail(orm != NULL, NULL);
+  g_return_val_if_fail(sql != NULL, NULL);
+
+  stmt = gda_connection_parse_sql_string(orm->connection, sql, params, error);
+  if (stmt == NULL && error != NULL && *error == NULL) {
+    g_set_error(error,
+                PHILATELIST_ORM_ERROR,
+                PHILATELIST_ORM_ERROR_PREPARE_FAILED,
+                "failed to parse SQL statement");
+  }
+
+  return stmt;
+}
+
+gint
+philatelist_orm_execute_non_select(PhilatelistOrm *orm,
+                                   const gchar *sql,
+                                   GError **error)
+{
+  gint changed = 0;
+
+  g_return_val_if_fail(orm != NULL, -1);
+  g_return_val_if_fail(sql != NULL, -1);
+
+  changed = gda_connection_execute_non_select_command(orm->connection, sql, error);
+  return changed;
+}
+
+GdaDataModel *
+philatelist_orm_execute_select(PhilatelistOrm *orm,
+                               const gchar *sql,
+                               GError **error)
+{
+  g_return_val_if_fail(orm != NULL, NULL);
+  g_return_val_if_fail(sql != NULL, NULL);
+
+  return gda_connection_execute_select_command(orm->connection, sql, error);
+}
+
+GdaDataModel *
+philatelist_orm_statement_execute_select(PhilatelistOrm *orm,
+                                         GdaStatement *stmt,
+                                         GdaSet *params,
+                                         GError **error)
+{
+  g_return_val_if_fail(orm != NULL, NULL);
+  g_return_val_if_fail(stmt != NULL, NULL);
+
+  return gda_connection_statement_execute_select(orm->connection, stmt, params, error);
+}
+
+gint
+philatelist_orm_statement_execute_non_select(PhilatelistOrm *orm,
+                                             GdaStatement *stmt,
+                                             GdaSet *params,
+                                             GError **error)
+{
+  g_return_val_if_fail(orm != NULL, -1);
+  g_return_val_if_fail(stmt != NULL, -1);
+
+  return gda_connection_statement_execute_non_select(orm->connection, stmt, params, NULL, error);
+}
+
+gboolean
+philatelist_orm_begin(PhilatelistOrm *orm,
+                      GError **error)
+{
+  g_return_val_if_fail(orm != NULL, FALSE);
+  return gda_connection_begin_transaction(orm->connection, NULL, GDA_TRANSACTION_ISOLATION_UNKNOWN, error);
+}
+
+gboolean
+philatelist_orm_commit(PhilatelistOrm *orm,
+                       GError **error)
+{
+  g_return_val_if_fail(orm != NULL, FALSE);
+  return gda_connection_commit_transaction(orm->connection, NULL, error);
+}
+
+void
+philatelist_orm_rollback(PhilatelistOrm *orm)
+{
+  GError *error = NULL;
+
+  if (orm == NULL) {
+    return;
+  }
+
+  gda_connection_rollback_transaction(orm->connection, NULL, &error);
+  g_clear_error(&error);
+}
+
+void
+philatelist_orm_close(PhilatelistOrm *orm)
+{
+  if (orm == NULL) {
+    return;
+  }
+
+  if (orm->connection != NULL) {
+    gda_connection_close(orm->connection);
+    g_object_unref(orm->connection);
+  }
+
+  g_free(orm->provider_name);
+  g_free(orm);
+}

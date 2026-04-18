@@ -14,6 +14,9 @@ PKG_PROG_PKG_CONFIG
 PKG_CHECK_MODULES([PHILATELIST_DEPS], [
   glib-2.0
   gio-2.0
+  libgda-5.0
+  libgda-sqlite-5.0
+  libgda-mysql-5.0
   libconfig
   libmicrohttpd
   sqlite3

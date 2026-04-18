@@ -12,6 +12,12 @@
         pkgs = import nixpkgs {
           inherit system;
         };
+        libgdaOrm = pkgs.libgda5.override {
+          mysqlSupport = true;
+          libmysqlclient = pkgs.mariadb-connector-c;
+          postgresSupport = true;
+          libpq = pkgs.postgresql;
+        };
       in {
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
@@ -20,6 +26,7 @@
             gcc
             gdb
             glib
+            libgdaOrm
             libconfig
             libmicrohttpd
             libsodium
@@ -27,6 +34,7 @@
             mariadb-connector-c
             nixfmt-rfc-style
             pkg-config
+            postgresql
             sqlite
           ] ++ pkgs.lib.optionals pkgs.stdenv.isDarwin [
             libiconv
