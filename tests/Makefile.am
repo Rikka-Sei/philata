@@ -9,6 +9,7 @@ LDADD = \
 
 check_PROGRAMS = \
 	test_auth \
+	test_collection \
 	test_config \
 	test_db \
 	test_gemini_server \
@@ -24,6 +25,7 @@ TESTS = $(check_PROGRAMS)
 
 test_config_SOURCES = test_config.c
 test_auth_SOURCES = test_auth.c
+test_collection_SOURCES = test_collection.c
 test_db_SOURCES = test_db.c
 test_gemini_server_SOURCES = test_gemini_server.c
 test_http_server_SOURCES = test_http_server.c

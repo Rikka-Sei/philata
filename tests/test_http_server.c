@@ -2,6 +2,7 @@
 #include <glib/gstdio.h>
 
 #include "philatelist/auth.h"
+#include "philatelist/collection.h"
 #include "philatelist/migrate.h"
 #include "philatelist/http_server.h"
 
@@ -239,6 +240,77 @@ test_allows_admin_page_with_valid_session_cookie(void)
 }
 
 static void
+test_admin_can_create_collection_and_public_pages_show_it(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-collection.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest create_request = { 0 };
+  PhilatelistHttpRequest list_request = { 0 };
+  PhilatelistHttpRequest detail_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse create_response = { 0 };
+  PhilatelistHttpResponse list_response = { 0 };
+  PhilatelistHttpResponse detail_response = { 0 };
+  gchar *cookie_value = NULL;
+  gchar **parts = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  g_assert_nonnull(cookie_value);
+  parts = g_strsplit(cookie_value, ";", 2);
+
+  init_request(&create_request, "POST", "/admin/collections");
+  g_hash_table_insert(create_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(parts[0] + strlen("philatelist_session=")));
+  g_hash_table_insert(create_request.form_fields, g_strdup("slug"), g_strdup("china-1897"));
+  g_hash_table_insert(create_request.form_fields, g_strdup("title"), g_strdup("China 1897"));
+  g_hash_table_insert(create_request.form_fields, g_strdup("description"), g_strdup("First public collection"));
+  g_hash_table_insert(create_request.form_fields, g_strdup("is_public"), g_strdup("1"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &create_request, &create_response));
+  g_assert_cmpuint(create_response.status_code, ==, 303);
+  g_assert_cmpstr(g_hash_table_lookup(create_response.headers, "Location"), ==, "/admin");
+
+  init_request(&list_request, "GET", "/collections");
+  g_assert_true(philatelist_http_dispatch_request(&config, &list_request, &list_response));
+  g_assert_cmpuint(list_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(list_response.body, -1, "China 1897"));
+
+  init_request(&detail_request, "GET", "/collections/china-1897");
+  g_assert_true(philatelist_http_dispatch_request(&config, &detail_request, &detail_response));
+  g_assert_cmpuint(detail_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(detail_response.body, -1, "First public collection"));
+
+  clear_request(&login_request);
+  clear_request(&create_request);
+  clear_request(&list_request);
+  clear_request(&detail_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&create_response);
+  philatelist_http_response_clear(&list_response);
+  philatelist_http_response_clear(&detail_response);
+  g_strfreev(parts);
+  g_free(cookie_value);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
 test_returns_not_found_for_unknown_paths(void)
 {
   PhilatelistHttpRequest request = { 0 };
@@ -267,6 +339,8 @@ main(int argc, char **argv)
                   test_requires_session_cookie_for_admin_page);
   g_test_add_func("/http/dispatch/allows-admin-page-with-valid-session-cookie",
                   test_allows_admin_page_with_valid_session_cookie);
+  g_test_add_func("/http/dispatch/admin-can-create-collection-and-public-pages-show-it",
+                  test_admin_can_create_collection_and_public_pages_show_it);
   g_test_add_func("/http/dispatch/returns-not-found-for-unknown-paths",
                   test_returns_not_found_for_unknown_paths);
 

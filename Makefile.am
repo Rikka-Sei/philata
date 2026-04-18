@@ -1,10 +1,14 @@
 ACLOCAL_AMFLAGS = -I m4
 
 EXTRA_DIST = \
+	templates/builtin/admin/collection_form.html.tpl \
+	templates/builtin/admin/dashboard.html.tpl \
 	tools/embed-templates.sh \
 	templates/builtin/admin/login.html.tpl \
 	templates/builtin/partials/footer.html.tpl \
 	templates/builtin/partials/header.html.tpl \
+	templates/builtin/public/collection.gmi.tpl \
+	templates/builtin/public/collection.html.tpl \
 	templates/builtin/public/collections.gmi.tpl \
 	templates/builtin/public/collections.html.tpl \
 	templates/builtin/public/home.gmi.tpl \

@@ -3,6 +3,7 @@
 #include <microhttpd.h>
 
 #include "philatelist/auth.h"
+#include "philatelist/collection.h"
 #include "philatelist/render.h"
 #include "philatelist/session.h"
 
@@ -221,6 +222,47 @@ request_cookie_value(const PhilatelistHttpRequest *request,
   return g_hash_table_lookup(request->cookies, key);
 }
 
+static gboolean
+request_checkbox_enabled(const PhilatelistHttpRequest *request,
+                         const gchar *key)
+{
+  const gchar *value = NULL;
+
+  if (request->form_fields == NULL) {
+    return FALSE;
+  }
+
+  value = g_hash_table_lookup(request->form_fields, key);
+  return value != NULL &&
+         (g_strcmp0(value, "1") == 0 ||
+          g_strcmp0(value, "true") == 0 ||
+          g_strcmp0(value, "on") == 0);
+}
+
+static gboolean
+request_session_username(const PhilatelistConfig *config,
+                         const PhilatelistHttpRequest *request,
+                         gchar **session_username)
+{
+  const gchar *cookie = request_cookie_value(request, "philatelist_session");
+  GError *error = NULL;
+
+  *session_username = NULL;
+
+  if (config == NULL || cookie == NULL) {
+    return FALSE;
+  }
+
+  if (!philatelist_session_validate(config, cookie, session_username, &error)) {
+    g_clear_error(&error);
+    g_free(*session_username);
+    *session_username = NULL;
+    return FALSE;
+  }
+
+  return *session_username != NULL;
+}
+
 gboolean
 philatelist_http_dispatch_request(const PhilatelistConfig *config,
                                   const PhilatelistHttpRequest *request,
@@ -242,12 +284,48 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
 
   if (g_strcmp0(request->method, "GET") == 0) {
     if (g_strcmp0(request->path, "/") == 0) {
-      set_html_response(response, 200, philatelist_render_public_homepage());
+      GPtrArray *collections = config != NULL ? philatelist_collection_list_public(config, &error) : NULL;
+      set_html_response(response,
+                        200,
+                        collections != NULL
+                          ? philatelist_render_public_homepage_with_collections(collections)
+                          : philatelist_render_public_homepage());
+      if (collections != NULL) {
+        g_ptr_array_unref(collections);
+      } else {
+        g_clear_error(&error);
+      }
       return TRUE;
     }
 
-    if (g_strcmp0(request->path, "/collections") == 0 || g_str_has_prefix(request->path, "/collections/")) {
-      set_html_response(response, 200, philatelist_render_collection_listing());
+    if (g_strcmp0(request->path, "/collections") == 0) {
+      GPtrArray *collections = config != NULL ? philatelist_collection_list_public(config, &error) : NULL;
+      set_html_response(response,
+                        200,
+                        collections != NULL
+                          ? philatelist_render_collection_listing_with_items(collections)
+                          : philatelist_render_collection_listing());
+      if (collections != NULL) {
+        g_ptr_array_unref(collections);
+      } else {
+        g_clear_error(&error);
+      }
+      return TRUE;
+    }
+
+    if (g_str_has_prefix(request->path, "/collections/")) {
+      PhilatelistCollection *collection = NULL;
+      const gchar *slug = request->path + strlen("/collections/");
+
+      if (config != NULL &&
+          philatelist_collection_get_public_by_slug(config, slug, &collection, &error) &&
+          collection != NULL) {
+        set_html_response(response, 200, philatelist_render_collection_detail(collection));
+        philatelist_collection_free(collection);
+      } else {
+        g_clear_error(&error);
+        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      }
       return TRUE;
     }
 
@@ -257,21 +335,36 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (g_strcmp0(request->path, "/admin") == 0) {
-      const gchar *cookie = request_cookie_value(request, "philatelist_session");
+      GPtrArray *collections = NULL;
 
-      if (config == NULL || cookie == NULL ||
-          !philatelist_session_validate(config, cookie, &session_username, &error) ||
-          session_username == NULL) {
-        g_clear_error(&error);
-        g_free(session_username);
+      if (!request_session_username(config, request, &session_username)) {
         set_redirect_response(response, 303, "/admin/login");
         return TRUE;
       }
 
+      collections = philatelist_collection_list_all(config, &error);
       set_html_response(response,
                         200,
-                        g_strdup_printf("<!DOCTYPE html><html><body><h1>Admin</h1><p>Welcome, %s</p></body></html>",
-                                        session_username));
+                        collections != NULL
+                          ? philatelist_render_admin_dashboard(collections)
+                          : g_strdup_printf("<!DOCTYPE html><html><body><h1>Admin</h1><p>Welcome, %s</p></body></html>",
+                                            session_username));
+      if (collections != NULL) {
+        g_ptr_array_unref(collections);
+      } else {
+        g_clear_error(&error);
+      }
+      g_free(session_username);
+      return TRUE;
+    }
+
+    if (g_strcmp0(request->path, "/admin/collections/new") == 0) {
+      if (!request_session_username(config, request, &session_username)) {
+        set_redirect_response(response, 303, "/admin/login");
+        return TRUE;
+      }
+
+      set_html_response(response, 200, philatelist_render_admin_collection_form(NULL, NULL, NULL, NULL, TRUE));
       g_free(session_username);
       return TRUE;
     }
@@ -313,6 +406,55 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     g_free(username);
     g_free(password);
     g_free(session_token);
+    return TRUE;
+  }
+
+  if (g_strcmp0(request->method, "POST") == 0 && g_strcmp0(request->path, "/admin/collections") == 0) {
+    gchar *slug = NULL;
+    gchar *title = NULL;
+    gchar *description = NULL;
+
+    if (!request_session_username(config, request, &session_username)) {
+      set_redirect_response(response, 303, "/admin/login");
+      return TRUE;
+    }
+
+    slug = request_form_value(request, "slug");
+    title = request_form_value(request, "title");
+    description = request_form_value(request, "description");
+
+    if (slug == NULL || title == NULL ||
+        !philatelist_collection_create(config,
+                                       slug,
+                                       title,
+                                       description != NULL ? description : "",
+                                       request_checkbox_enabled(request, "is_public"),
+                                       NULL,
+                                       &error)) {
+      const gchar *message = error != NULL ? error->message : "invalid collection";
+      set_html_response(response,
+                        error != NULL &&
+                        g_error_matches(error, PHILATELIST_COLLECTION_ERROR, PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS)
+                          ? 409
+                          : 400,
+                        philatelist_render_admin_collection_form(message,
+                                                                 slug,
+                                                                 title,
+                                                                 description,
+                                                                 request_checkbox_enabled(request, "is_public")));
+      g_clear_error(&error);
+      g_free(session_username);
+      g_free(slug);
+      g_free(title);
+      g_free(description);
+      return TRUE;
+    }
+
+    set_redirect_response(response, 303, "/admin");
+    g_free(session_username);
+    g_free(slug);
+    g_free(title);
+    g_free(description);
     return TRUE;
   }
 

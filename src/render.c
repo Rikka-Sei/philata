@@ -128,6 +128,58 @@ build_base_context(const gchar *title,
   return root;
 }
 
+static PhilatelistTemplateValue *
+build_collection_value(const PhilatelistCollection *collection)
+{
+  PhilatelistTemplateValue *value = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(value, "id",
+                                             philatelist_template_value_new_int64(collection != NULL ? collection->id : 0));
+  philatelist_template_value_object_set_take(value, "slug",
+                                             philatelist_template_value_new_string(collection != NULL ? collection->slug : ""));
+  philatelist_template_value_object_set_take(value, "title",
+                                             philatelist_template_value_new_string(collection != NULL ? collection->title : ""));
+  philatelist_template_value_object_set_take(value, "description",
+                                             philatelist_template_value_new_string(collection != NULL ? collection->description : ""));
+  philatelist_template_value_object_set_take(value, "is_public",
+                                             philatelist_template_value_new_bool(collection != NULL && collection->is_public));
+
+  return value;
+}
+
+static PhilatelistTemplateValue *
+build_collection_list_value(const GPtrArray *collections)
+{
+  PhilatelistTemplateValue *list = philatelist_template_value_new_list();
+
+  if (collections == NULL) {
+    return list;
+  }
+
+  for (guint i = 0; i < collections->len; i++) {
+    philatelist_template_value_list_append_take(list,
+                                                build_collection_value(g_ptr_array_index((GPtrArray *) collections, i)));
+  }
+
+  return list;
+}
+
+static GPtrArray *
+build_sample_collections(void)
+{
+  GPtrArray *collections = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_collection_free);
+  PhilatelistCollection *collection = g_new0(PhilatelistCollection, 1);
+
+  collection->id = 1;
+  collection->slug = g_strdup("sample-collection");
+  collection->title = g_strdup("示例收藏");
+  collection->description = g_strdup("示例收藏将在这里显示。");
+  collection->is_public = TRUE;
+  g_ptr_array_add(collections, collection);
+
+  return collections;
+}
+
 static gchar *
 render_template_with_fallback(const gchar *template_name,
                               PhilatelistTemplateValue *context,
@@ -190,6 +242,26 @@ philatelist_render_shutdown(void)
 gchar *
 philatelist_render_public_homepage(void)
 {
+  GPtrArray *collections = build_sample_collections();
+  gchar *html = philatelist_render_public_homepage_with_collections(collections);
+
+  g_ptr_array_unref(collections);
+  return html;
+}
+
+gchar *
+philatelist_render_collection_listing(void)
+{
+  GPtrArray *collections = build_sample_collections();
+  gchar *html = philatelist_render_collection_listing_with_items(collections);
+
+  g_ptr_array_unref(collections);
+  return html;
+}
+
+gchar *
+philatelist_render_public_homepage_with_collections(const GPtrArray *collections)
+{
   PhilatelistTemplateValue *context = build_base_context("Philatelist",
                                                          "公开收藏",
                                                          "浏览按主题整理的邮票收藏。");
@@ -204,6 +276,9 @@ philatelist_render_public_homepage(void)
   philatelist_template_value_object_set_take(page, "show_collections_link",
                                              philatelist_template_value_new_bool(TRUE));
   philatelist_template_value_object_set_take(context, "page", page);
+  philatelist_template_value_object_set_take(context, "collections",
+                                             build_collection_list_value(collections));
+
   return render_template_with_fallback("public/home.html.tpl",
                                        context,
                                        "public-home-html",
@@ -212,26 +287,35 @@ philatelist_render_public_homepage(void)
 }
 
 gchar *
-philatelist_render_collection_listing(void)
+philatelist_render_collection_listing_with_items(const GPtrArray *collections)
 {
   PhilatelistTemplateValue *context = build_base_context("Collections",
                                                          "收藏列表",
-                                                         "示例收藏将在这里显示。");
-  PhilatelistTemplateValue *collections = philatelist_template_value_new_list();
-  PhilatelistTemplateValue *item = philatelist_template_value_new_object();
-
-  philatelist_template_value_object_set_take(item, "title",
-                                             philatelist_template_value_new_string("示例收藏"));
-  philatelist_template_value_object_set_take(item, "slug",
-                                             philatelist_template_value_new_string("sample-collection"));
-  philatelist_template_value_list_append_take(collections, item);
-  philatelist_template_value_object_set_take(context, "collections", collections);
+                                                         "公开收藏列表。");
+  philatelist_template_value_object_set_take(context, "collections",
+                                             build_collection_list_value(collections));
 
   return render_template_with_fallback("public/collections.html.tpl",
                                        context,
                                        "public-collections-html",
                                        PHILATELIST_TEMPLATE_ESCAPE_HTML,
                                        "<!DOCTYPE html><html><body><h1>Collections</h1></body></html>");
+}
+
+gchar *
+philatelist_render_collection_detail(const PhilatelistCollection *collection)
+{
+  PhilatelistTemplateValue *context = build_base_context(collection != NULL ? collection->title : "Collection",
+                                                         collection != NULL ? collection->title : "Collection",
+                                                         collection != NULL ? collection->description : "");
+  philatelist_template_value_object_set_take(context, "collection",
+                                             build_collection_value(collection));
+
+  return render_template_with_fallback("public/collection.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>Collection</h1></body></html>");
 }
 
 gchar *
@@ -249,40 +333,121 @@ philatelist_render_admin_login(void)
 }
 
 gchar *
+philatelist_render_admin_dashboard(const GPtrArray *collections)
+{
+  PhilatelistTemplateValue *context = build_base_context("Admin",
+                                                         "管理面板",
+                                                         "管理收藏与内容。");
+  philatelist_template_value_object_set_take(context, "collections",
+                                             build_collection_list_value(collections));
+
+  return render_template_with_fallback("admin/dashboard.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>Admin</h1></body></html>");
+}
+
+gchar *
+philatelist_render_admin_collection_form(const gchar *error_message,
+                                         const gchar *slug,
+                                         const gchar *title,
+                                         const gchar *description,
+                                         gboolean is_public)
+{
+  PhilatelistTemplateValue *context = build_base_context("New Collection",
+                                                         "新建收藏",
+                                                         "创建一个新的收藏。");
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+  PhilatelistTemplateValue *form = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(page, "title",
+                                             philatelist_template_value_new_string("New Collection"));
+  philatelist_template_value_object_set_take(page, "heading",
+                                             philatelist_template_value_new_string("新建收藏"));
+  philatelist_template_value_object_set_take(page, "summary",
+                                             philatelist_template_value_new_string("创建一个新的收藏。"));
+  philatelist_template_value_object_set_take(page, "error_message",
+                                             philatelist_template_value_new_string(error_message != NULL ? error_message : ""));
+  philatelist_template_value_object_set_take(form, "slug",
+                                             philatelist_template_value_new_string(slug != NULL ? slug : ""));
+  philatelist_template_value_object_set_take(form, "title",
+                                             philatelist_template_value_new_string(title != NULL ? title : ""));
+  philatelist_template_value_object_set_take(form, "description",
+                                             philatelist_template_value_new_string(description != NULL ? description : ""));
+  philatelist_template_value_object_set_take(form, "is_public",
+                                             philatelist_template_value_new_bool(is_public));
+  philatelist_template_value_object_set_take(page, "form", form);
+  philatelist_template_value_object_set_take(context, "page", page);
+
+  return render_template_with_fallback("admin/collection_form.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><form action=\"/admin/collections\" method=\"post\"></form></body></html>");
+}
+
+gchar *
 philatelist_render_gemini_homepage(void)
 {
+  GPtrArray *collections = build_sample_collections();
   PhilatelistTemplateValue *context = build_base_context("Philatelist",
                                                          "公开收藏",
                                                          "浏览公开收藏。");
+  gchar *gemtext = NULL;
 
-  return render_template_with_fallback("public/home.gmi.tpl",
-                                       context,
-                                       "public-home-gmi",
-                                       PHILATELIST_TEMPLATE_ESCAPE_GEMTEXT,
-                                       "# Philatelist\n=> /collections 浏览公开收藏\n");
+  philatelist_template_value_object_set_take(context, "collections",
+                                             build_collection_list_value(collections));
+  gemtext = render_template_with_fallback("public/home.gmi.tpl",
+                                          context,
+                                          "public-home-gmi",
+                                          PHILATELIST_TEMPLATE_ESCAPE_GEMTEXT,
+                                          "# Philatelist\n=> /collections 浏览公开收藏\n");
+
+  g_ptr_array_unref(collections);
+  return gemtext;
 }
 
 gchar *
 philatelist_render_gemini_collection_listing(void)
 {
+  GPtrArray *collections = build_sample_collections();
+  gchar *gemtext = philatelist_render_gemini_collection_listing_with_items(collections);
+
+  g_ptr_array_unref(collections);
+  return gemtext;
+}
+
+gchar *
+philatelist_render_gemini_collection_listing_with_items(const GPtrArray *collections)
+{
   PhilatelistTemplateValue *context = build_base_context("Collections",
                                                          "Collections",
                                                          "公开收藏列表。");
-  PhilatelistTemplateValue *collections = philatelist_template_value_new_list();
-  PhilatelistTemplateValue *item = philatelist_template_value_new_object();
-
-  philatelist_template_value_object_set_take(item, "title",
-                                             philatelist_template_value_new_string("示例收藏"));
-  philatelist_template_value_object_set_take(item, "slug",
-                                             philatelist_template_value_new_string("sample-collection"));
-  philatelist_template_value_list_append_take(collections, item);
-  philatelist_template_value_object_set_take(context, "collections", collections);
+  philatelist_template_value_object_set_take(context, "collections",
+                                             build_collection_list_value(collections));
 
   return render_template_with_fallback("public/collections.gmi.tpl",
                                        context,
                                        "public-collections-gmi",
                                        PHILATELIST_TEMPLATE_ESCAPE_GEMTEXT,
                                        "# Collections\n");
+}
+
+gchar *
+philatelist_render_gemini_collection_detail(const PhilatelistCollection *collection)
+{
+  PhilatelistTemplateValue *context = build_base_context(collection != NULL ? collection->title : "Collection",
+                                                         collection != NULL ? collection->title : "Collection",
+                                                         collection != NULL ? collection->description : "");
+  philatelist_template_value_object_set_take(context, "collection",
+                                             build_collection_value(collection));
+
+  return render_template_with_fallback("public/collection.gmi.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_GEMTEXT,
+                                       "# Collection\n");
 }
 
 gchar *

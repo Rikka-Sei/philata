@@ -4,9 +4,13 @@ AM_CPPFLAGS = \
 	$(PHILATELIST_DEPS_CFLAGS)
 
 BUILTIN_TEMPLATE_FILES = \
+	$(top_srcdir)/templates/builtin/admin/collection_form.html.tpl \
+	$(top_srcdir)/templates/builtin/admin/dashboard.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/login.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/footer.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/header.html.tpl \
+	$(top_srcdir)/templates/builtin/public/collection.gmi.tpl \
+	$(top_srcdir)/templates/builtin/public/collection.html.tpl \
 	$(top_srcdir)/templates/builtin/public/collections.gmi.tpl \
 	$(top_srcdir)/templates/builtin/public/collections.html.tpl \
 	$(top_srcdir)/templates/builtin/public/home.gmi.tpl \
@@ -26,6 +30,7 @@ noinst_LTLIBRARIES = libphilatelist.la
 
 libphilatelist_la_SOURCES = \
 	auth.c \
+	collection.c \
 	config.c \
 	db.c \
 	db_mariadb.c \
@@ -42,6 +47,7 @@ libphilatelist_la_SOURCES = \
 
 nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/auth.h \
+	$(top_srcdir)/include/philatelist/collection.h \
 	$(top_srcdir)/include/philatelist/config.h \
 	$(top_srcdir)/include/philatelist/db.h \
 	$(top_srcdir)/include/philatelist/gemini_server.h \

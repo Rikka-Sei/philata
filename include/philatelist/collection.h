@@ -1,0 +1,58 @@
+#ifndef PHILATELIST_COLLECTION_H
+#define PHILATELIST_COLLECTION_H
+
+#include <glib.h>
+
+#include "philatelist/config.h"
+
+G_BEGIN_DECLS
+
+#define PHILATELIST_COLLECTION_ERROR philatelist_collection_error_quark()
+
+typedef enum {
+  PHILATELIST_COLLECTION_ERROR_INVALID_SLUG,
+  PHILATELIST_COLLECTION_ERROR_INVALID_TITLE,
+  PHILATELIST_COLLECTION_ERROR_INVALID_DESCRIPTION,
+  PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS,
+  PHILATELIST_COLLECTION_ERROR_NOT_FOUND
+} PhilatelistCollectionError;
+
+typedef struct {
+  gint64 id;
+  gchar *slug;
+  gchar *title;
+  gchar *description;
+  gboolean is_public;
+} PhilatelistCollection;
+
+GQuark philatelist_collection_error_quark(void);
+
+void philatelist_collection_free(PhilatelistCollection *collection);
+
+gboolean philatelist_collection_create(const PhilatelistConfig *config,
+                                       const gchar *slug,
+                                       const gchar *title,
+                                       const gchar *description,
+                                       gboolean is_public,
+                                       gint64 *collection_id,
+                                       GError **error);
+
+GPtrArray *philatelist_collection_list_public(const PhilatelistConfig *config,
+                                              GError **error);
+
+GPtrArray *philatelist_collection_list_all(const PhilatelistConfig *config,
+                                           GError **error);
+
+gboolean philatelist_collection_get_public_by_slug(const PhilatelistConfig *config,
+                                                   const gchar *slug,
+                                                   PhilatelistCollection **collection,
+                                                   GError **error);
+
+gboolean philatelist_collection_get_by_slug(const PhilatelistConfig *config,
+                                            const gchar *slug,
+                                            PhilatelistCollection **collection,
+                                            GError **error);
+
+G_END_DECLS
+
+#endif

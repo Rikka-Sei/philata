@@ -1,0 +1,207 @@
+#include <glib.h>
+#include <glib/gstdio.h>
+
+#include "philatelist/collection.h"
+#include "philatelist/migrate.h"
+
+static void
+init_sqlite_config(PhilatelistConfig *config,
+                   const gchar *db_path,
+                   const gchar *migration_dir)
+{
+  memset(config, 0, sizeof(*config));
+  config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config->sqlite_path = g_strdup(db_path);
+  config->migration_dir = g_strdup(migration_dir);
+  config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
+  config->template_compiled_cache_enabled = TRUE;
+  config->template_render_cache_enabled = TRUE;
+  config->template_render_cache_entries = 16;
+  config->template_render_cache_ttl_sec = 60;
+}
+
+static void
+clear_inline_config(PhilatelistConfig *config)
+{
+  g_free(config->sqlite_path);
+  g_free(config->migration_dir);
+  if (config->template_system_dirs != NULL) {
+    g_ptr_array_unref(config->template_system_dirs);
+  }
+}
+
+static gchar *
+project_migrations_dir(void)
+{
+  gchar *cwd = g_get_current_dir();
+  gchar *dir = g_canonicalize_filename("../migrations", cwd);
+  g_free(cwd);
+  return dir;
+}
+
+static void
+test_create_and_list_public_collections(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-collection-public.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  GPtrArray *collections = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_collection_create(&config,
+                                              "china-1897",
+                                              "China 1897",
+                                              "First public collection",
+                                              TRUE,
+                                              NULL,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "private-album",
+                                              "Private Album",
+                                              "Should stay private",
+                                              FALSE,
+                                              NULL,
+                                              &error));
+  g_assert_no_error(error);
+
+  collections = philatelist_collection_list_public(&config, &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(collections);
+  g_assert_cmpuint(collections->len, ==, 1);
+  g_assert_cmpstr(((PhilatelistCollection *) g_ptr_array_index(collections, 0))->slug, ==, "china-1897");
+  g_ptr_array_unref(collections);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_get_collection_by_slug_and_list_all(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-collection-detail.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  GPtrArray *collections = NULL;
+  PhilatelistCollection *collection = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_collection_create(&config,
+                                              "china-1897",
+                                              "China 1897",
+                                              "Visible to public",
+                                              TRUE,
+                                              NULL,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "secret-album",
+                                              "Secret Album",
+                                              "Hidden from public",
+                                              FALSE,
+                                              NULL,
+                                              &error));
+  g_assert_no_error(error);
+
+  collections = philatelist_collection_list_all(&config, &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(collections);
+  g_assert_cmpuint(collections->len, ==, 2);
+  g_ptr_array_unref(collections);
+
+  g_assert_true(philatelist_collection_get_public_by_slug(&config, "china-1897", &collection, &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(collection);
+  g_assert_cmpstr(collection->title, ==, "China 1897");
+  philatelist_collection_free(collection);
+
+  collection = NULL;
+  g_assert_true(philatelist_collection_get_public_by_slug(&config, "secret-album", &collection, &error));
+  g_assert_no_error(error);
+  g_assert_null(collection);
+
+  g_assert_true(philatelist_collection_get_by_slug(&config, "secret-album", &collection, &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(collection);
+  g_assert_false(collection->is_public);
+  philatelist_collection_free(collection);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_rejects_duplicate_and_invalid_slug(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-collection-invalid.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+
+  g_assert_false(philatelist_collection_create(&config,
+                                               "Bad Slug",
+                                               "Bad Slug",
+                                               "",
+                                               TRUE,
+                                               NULL,
+                                               &error));
+  g_assert_error(error, PHILATELIST_COLLECTION_ERROR, PHILATELIST_COLLECTION_ERROR_INVALID_SLUG);
+  g_clear_error(&error);
+
+  g_assert_true(philatelist_collection_create(&config,
+                                              "china-1897",
+                                              "China 1897",
+                                              "",
+                                              TRUE,
+                                              NULL,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_false(philatelist_collection_create(&config,
+                                               "china-1897",
+                                               "China Duplicate",
+                                               "",
+                                               TRUE,
+                                               NULL,
+                                               &error));
+  g_assert_error(error, PHILATELIST_COLLECTION_ERROR, PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS);
+  g_clear_error(&error);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+int
+main(int argc, char **argv)
+{
+  g_test_init(&argc, &argv, NULL);
+
+  g_test_add_func("/collection/create-and-list-public",
+                  test_create_and_list_public_collections);
+  g_test_add_func("/collection/get-by-slug-and-list-all",
+                  test_get_collection_by_slug_and_list_all);
+  g_test_add_func("/collection/rejects-duplicate-and-invalid-slug",
+                  test_rejects_duplicate_and_invalid_slug);
+
+  return g_test_run();
+}

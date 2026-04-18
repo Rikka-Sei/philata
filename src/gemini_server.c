@@ -2,9 +2,11 @@
 
 #include <gio/gio.h>
 
+#include "philatelist/collection.h"
 #include "philatelist/render.h"
 
 struct _PhilatelistGeminiServer {
+  const PhilatelistConfig *config;
   GSocketListener *listener;
   GTlsCertificate *certificate;
   GCancellable *cancellable;
@@ -106,7 +108,7 @@ gemini_server_thread(gpointer data)
       set_gemini_response(&response, 59, g_strdup("Bad Request"), NULL);
       g_clear_error(&error);
     } else {
-      philatelist_gemini_dispatch_path(path, &response);
+      philatelist_gemini_dispatch_path(server->config, path, &response);
     }
 
     if (!send_gemini_response(g_io_stream_get_output_stream(tls_stream),
@@ -189,7 +191,8 @@ philatelist_gemini_parse_request(const gchar *request_line,
 }
 
 gboolean
-philatelist_gemini_dispatch_path(const gchar *path,
+philatelist_gemini_dispatch_path(const PhilatelistConfig *config,
+                                 const gchar *path,
                                  PhilatelistGeminiResponse *response)
 {
   g_return_val_if_fail(path != NULL, FALSE);
@@ -205,11 +208,35 @@ philatelist_gemini_dispatch_path(const gchar *path,
     return TRUE;
   }
 
-  if (g_strcmp0(path, "/collections") == 0 || g_str_has_prefix(path, "/collections/")) {
+  if (g_strcmp0(path, "/collections") == 0) {
+    GPtrArray *collections = config != NULL ? philatelist_collection_list_public(config, NULL) : NULL;
     set_gemini_response(response,
                         20,
                         g_strdup("text/gemini; charset=utf-8"),
-                        philatelist_render_gemini_collection_listing());
+                        collections != NULL
+                          ? philatelist_render_gemini_collection_listing_with_items(collections)
+                          : philatelist_render_gemini_collection_listing());
+    if (collections != NULL) {
+      g_ptr_array_unref(collections);
+    }
+    return TRUE;
+  }
+
+  if (g_str_has_prefix(path, "/collections/")) {
+    PhilatelistCollection *collection = NULL;
+    const gchar *slug = path + strlen("/collections/");
+
+    if (config != NULL &&
+        philatelist_collection_get_public_by_slug(config, slug, &collection, NULL) &&
+        collection != NULL) {
+      set_gemini_response(response,
+                          20,
+                          g_strdup("text/gemini; charset=utf-8"),
+                          philatelist_render_gemini_collection_detail(collection));
+      philatelist_collection_free(collection);
+    } else {
+      set_gemini_response(response, 51, g_strdup("Not Found"), NULL);
+    }
     return TRUE;
   }
 
@@ -248,6 +275,7 @@ philatelist_gemini_server_start(const PhilatelistConfig *config,
   g_return_val_if_fail(config != NULL, NULL);
 
   server = g_new0(PhilatelistGeminiServer, 1);
+  server->config = config;
   server->listener = g_socket_listener_new();
   server->cancellable = g_cancellable_new();
   server->certificate = g_tls_certificate_new_from_files(config->tls_cert_file,
