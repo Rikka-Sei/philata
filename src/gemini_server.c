@@ -1,0 +1,308 @@
+#include "philatelist/gemini_server.h"
+
+#include <gio/gio.h>
+
+struct _PhilatelistGeminiServer {
+  GSocketListener *listener;
+  GTlsCertificate *certificate;
+  GCancellable *cancellable;
+  GThread *thread;
+};
+
+static void
+set_gemini_response(PhilatelistGeminiResponse *response,
+                    guint status_code,
+                    gchar *meta,
+                    gchar *body)
+{
+  response->status_code = status_code;
+  response->meta = meta;
+  response->body = body;
+}
+
+static gboolean
+send_gemini_response(GOutputStream *output,
+                     const PhilatelistGeminiResponse *response,
+                     GCancellable *cancellable,
+                     GError **error)
+{
+  gchar *wire = NULL;
+  gsize written = 0;
+  gboolean ok = FALSE;
+
+  if (response->body != NULL && response->status_code == 20) {
+    wire = g_strdup_printf("%02u %s\r\n%s",
+                           response->status_code,
+                           response->meta,
+                           response->body);
+  } else {
+    wire = g_strdup_printf("%02u %s\r\n",
+                           response->status_code,
+                           response->meta);
+  }
+
+  ok = g_output_stream_write_all(output, wire, strlen(wire), &written, cancellable, error);
+  if (ok) {
+    ok = g_output_stream_flush(output, cancellable, error);
+  }
+
+  g_free(wire);
+  return ok;
+}
+
+static gpointer
+gemini_server_thread(gpointer data)
+{
+  PhilatelistGeminiServer *server = data;
+
+  while (!g_cancellable_is_cancelled(server->cancellable)) {
+    GError *error = NULL;
+    GSocket *socket = g_socket_listener_accept_socket(server->listener, NULL, server->cancellable, &error);
+
+    if (socket == NULL) {
+      if (error != NULL && !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+        g_warning("gemini accept failed: %s", error->message);
+      }
+      g_clear_error(&error);
+      continue;
+    }
+
+    GSocketConnection *base = g_socket_connection_factory_create_connection(socket);
+    GIOStream *tls_stream = NULL;
+    GDataInputStream *input = NULL;
+    gchar *line = NULL;
+    gchar *path = NULL;
+    PhilatelistGeminiResponse response = { 0 };
+
+    g_object_unref(socket);
+
+    tls_stream = g_tls_server_connection_new(G_IO_STREAM(base), server->certificate, &error);
+    if (tls_stream == NULL) {
+      g_warning("gemini tls setup failed: %s", error->message);
+      g_clear_error(&error);
+      g_object_unref(base);
+      continue;
+    }
+
+    if (!g_tls_connection_handshake(G_TLS_CONNECTION(tls_stream), server->cancellable, &error)) {
+      if (!g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+        g_warning("gemini tls handshake failed: %s", error->message);
+      }
+      g_clear_error(&error);
+      g_io_stream_close(tls_stream, NULL, NULL);
+      g_object_unref(tls_stream);
+      g_object_unref(base);
+      continue;
+    }
+
+    input = g_data_input_stream_new(g_io_stream_get_input_stream(tls_stream));
+    line = g_data_input_stream_read_line(input, NULL, server->cancellable, &error);
+    if (line == NULL) {
+      set_gemini_response(&response, 59, g_strdup("Bad Request"), NULL);
+      g_clear_error(&error);
+    } else if (!philatelist_gemini_parse_request(line, &path, &error)) {
+      set_gemini_response(&response, 59, g_strdup("Bad Request"), NULL);
+      g_clear_error(&error);
+    } else {
+      philatelist_gemini_dispatch_path(path, &response);
+    }
+
+    if (!send_gemini_response(g_io_stream_get_output_stream(tls_stream),
+                              &response,
+                              server->cancellable,
+                              &error) &&
+        error != NULL &&
+        !g_error_matches(error, G_IO_ERROR, G_IO_ERROR_CANCELLED)) {
+      g_warning("gemini write failed: %s", error->message);
+      g_clear_error(&error);
+    }
+
+    philatelist_gemini_response_clear(&response);
+    g_free(path);
+    g_free(line);
+    g_object_unref(input);
+    g_io_stream_close(tls_stream, NULL, NULL);
+    g_object_unref(tls_stream);
+    g_object_unref(base);
+  }
+
+  return NULL;
+}
+
+GQuark
+philatelist_gemini_error_quark(void)
+{
+  return g_quark_from_static_string("philatelist-gemini-error");
+}
+
+gboolean
+philatelist_gemini_parse_request(const gchar *request_line,
+                                 gchar **path,
+                                 GError **error)
+{
+  gchar *trimmed = NULL;
+  GUri *uri = NULL;
+  const gchar *uri_path = NULL;
+
+  g_return_val_if_fail(path != NULL, FALSE);
+
+  *path = NULL;
+
+  if (request_line == NULL || !g_utf8_validate(request_line, -1, NULL)) {
+    g_set_error(error,
+                PHILATELIST_GEMINI_ERROR,
+                PHILATELIST_GEMINI_ERROR_INVALID_URI,
+                "gemini request must be valid UTF-8");
+    return FALSE;
+  }
+
+  trimmed = g_strdup(request_line);
+  g_strchomp(trimmed);
+  uri = g_uri_parse(trimmed, G_URI_FLAGS_NONE, NULL);
+  if (uri == NULL) {
+    g_set_error(error,
+                PHILATELIST_GEMINI_ERROR,
+                PHILATELIST_GEMINI_ERROR_INVALID_URI,
+                "invalid gemini URI");
+    g_free(trimmed);
+    return FALSE;
+  }
+
+  if (g_strcmp0(g_uri_get_scheme(uri), "gemini") != 0) {
+    g_set_error(error,
+                PHILATELIST_GEMINI_ERROR,
+                PHILATELIST_GEMINI_ERROR_INVALID_SCHEME,
+                "URI scheme must be gemini");
+    g_uri_unref(uri);
+    g_free(trimmed);
+    return FALSE;
+  }
+
+  uri_path = g_uri_get_path(uri);
+  *path = g_strdup(uri_path != NULL && uri_path[0] != '\0' ? uri_path : "/");
+
+  g_uri_unref(uri);
+  g_free(trimmed);
+  return TRUE;
+}
+
+gboolean
+philatelist_gemini_dispatch_path(const gchar *path,
+                                 PhilatelistGeminiResponse *response)
+{
+  g_return_val_if_fail(path != NULL, FALSE);
+  g_return_val_if_fail(response != NULL, FALSE);
+
+  *response = (PhilatelistGeminiResponse) { 0 };
+
+  if (g_strcmp0(path, "/") == 0) {
+    set_gemini_response(response,
+                        20,
+                        g_strdup("text/gemini; charset=utf-8"),
+                        g_strdup("# Philatelist\n=> /collections 浏览公开收藏\n"));
+    return TRUE;
+  }
+
+  if (g_strcmp0(path, "/collections") == 0 || g_str_has_prefix(path, "/collections/")) {
+    set_gemini_response(response,
+                        20,
+                        g_strdup("text/gemini; charset=utf-8"),
+                        g_strdup("# Collections\n当前还没有公开收藏数据。\n"));
+    return TRUE;
+  }
+
+  if (g_strcmp0(path, "/stamps") == 0 || g_str_has_prefix(path, "/stamps/")) {
+    set_gemini_response(response,
+                        20,
+                        g_strdup("text/gemini; charset=utf-8"),
+                        g_strdup("# Stamps\n单枚邮票展示即将提供。\n"));
+    return TRUE;
+  }
+
+  set_gemini_response(response, 51, g_strdup("Not Found"), NULL);
+  return TRUE;
+}
+
+void
+philatelist_gemini_response_clear(PhilatelistGeminiResponse *response)
+{
+  if (response == NULL) {
+    return;
+  }
+
+  g_clear_pointer(&response->meta, g_free);
+  g_clear_pointer(&response->body, g_free);
+  response->status_code = 0;
+}
+
+PhilatelistGeminiServer *
+philatelist_gemini_server_start(const PhilatelistConfig *config,
+                                GError **error)
+{
+  PhilatelistGeminiServer *server = NULL;
+  GInetAddress *inet_address = NULL;
+  GSocketAddress *socket_address = NULL;
+
+  g_return_val_if_fail(config != NULL, NULL);
+
+  server = g_new0(PhilatelistGeminiServer, 1);
+  server->listener = g_socket_listener_new();
+  server->cancellable = g_cancellable_new();
+  server->certificate = g_tls_certificate_new_from_files(config->tls_cert_file,
+                                                         config->tls_key_file,
+                                                         error);
+  if (server->certificate == NULL) {
+    philatelist_gemini_server_stop(server);
+    return NULL;
+  }
+
+  inet_address = g_inet_address_new_from_string(config->gemini_listen);
+  if (inet_address == NULL) {
+    inet_address = g_inet_address_new_any(G_SOCKET_FAMILY_IPV4);
+  }
+
+  socket_address = g_inet_socket_address_new(inet_address, config->gemini_port);
+  if (!g_socket_listener_add_address(server->listener,
+                                     socket_address,
+                                     G_SOCKET_TYPE_STREAM,
+                                     G_SOCKET_PROTOCOL_TCP,
+                                     NULL,
+                                     NULL,
+                                     error)) {
+    g_object_unref(socket_address);
+    g_object_unref(inet_address);
+    philatelist_gemini_server_stop(server);
+    return NULL;
+  }
+
+  g_object_unref(socket_address);
+  g_object_unref(inet_address);
+
+  server->thread = g_thread_new("philatelist-gemini", gemini_server_thread, server);
+  return server;
+}
+
+void
+philatelist_gemini_server_stop(PhilatelistGeminiServer *server)
+{
+  if (server == NULL) {
+    return;
+  }
+
+  if (server->cancellable != NULL) {
+    g_cancellable_cancel(server->cancellable);
+  }
+
+  if (server->listener != NULL) {
+    g_socket_listener_close(server->listener);
+  }
+
+  if (server->thread != NULL) {
+    g_thread_join(server->thread);
+  }
+
+  g_clear_object(&server->listener);
+  g_clear_object(&server->certificate);
+  g_clear_object(&server->cancellable);
+  g_free(server);
+}
