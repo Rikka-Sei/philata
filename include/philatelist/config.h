@@ -1,0 +1,48 @@
+#ifndef PHILATELIST_CONFIG_H
+#define PHILATELIST_CONFIG_H
+
+#include <glib.h>
+
+G_BEGIN_DECLS
+
+#define PHILATELIST_CONFIG_ERROR philatelist_config_error_quark()
+
+typedef enum {
+  PHILATELIST_DB_BACKEND_SQLITE,
+  PHILATELIST_DB_BACKEND_MARIADB
+} PhilatelistDbBackend;
+
+typedef enum {
+  PHILATELIST_CONFIG_ERROR_PARSE,
+  PHILATELIST_CONFIG_ERROR_MISSING_KEY,
+  PHILATELIST_CONFIG_ERROR_INVALID_VALUE
+} PhilatelistConfigError;
+
+typedef struct {
+  gchar *http_listen;
+  guint http_port;
+  gchar *gemini_listen;
+  guint gemini_port;
+  gchar *tls_cert_file;
+  gchar *tls_key_file;
+  PhilatelistDbBackend db_backend;
+  gchar *sqlite_path;
+  gchar *mariadb_host;
+  guint mariadb_port;
+  gchar *mariadb_database;
+  gchar *mariadb_user;
+  gchar *mariadb_password;
+  gchar *migration_dir;
+} PhilatelistConfig;
+
+GQuark philatelist_config_error_quark(void);
+
+gboolean philatelist_config_load_file(const gchar *path,
+                                      PhilatelistConfig **config,
+                                      GError **error);
+
+void philatelist_config_free(PhilatelistConfig *config);
+
+G_END_DECLS
+
+#endif
