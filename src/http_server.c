@@ -2,6 +2,8 @@
 
 #include <microhttpd.h>
 
+#include <glib/gstdio.h>
+
 #include "philatelist/auth.h"
 #include "philatelist/collection.h"
 #include "philatelist/input.h"
@@ -9,11 +11,13 @@
 #include "philatelist/search.h"
 #include "philatelist/session.h"
 #include "philatelist/stamp.h"
+#include "philatelist/storage.h"
 #include "philatelist/tag.h"
 
 typedef struct {
   GHashTable *form_fields;
   GHashTable *query_params;
+  GHashTable *file_fields;
   struct MHD_PostProcessor *post_processor;
 } HttpConnectionState;
 
@@ -35,12 +39,48 @@ connection_state_free(HttpConnectionState *state)
   if (state->query_params != NULL) {
     g_hash_table_unref(state->query_params);
   }
+  if (state->file_fields != NULL) {
+    g_hash_table_unref(state->file_fields);
+  }
 
   if (state->post_processor != NULL) {
     MHD_destroy_post_processor(state->post_processor);
   }
 
   g_free(state);
+}
+
+PhilatelistHttpUpload *
+philatelist_http_upload_new(const gchar *filename,
+                            const gchar *content_type,
+                            const guint8 *data,
+                            gsize data_len)
+{
+  PhilatelistHttpUpload *upload = g_new0(PhilatelistHttpUpload, 1);
+
+  upload->filename = g_strdup(filename != NULL ? filename : "");
+  upload->content_type = g_strdup(content_type != NULL ? content_type : "");
+  upload->data = g_byte_array_new();
+  if (data != NULL && data_len > 0) {
+    g_byte_array_append(upload->data, data, data_len);
+  }
+
+  return upload;
+}
+
+void
+philatelist_http_upload_free(PhilatelistHttpUpload *upload)
+{
+  if (upload == NULL) {
+    return;
+  }
+
+  g_free(upload->filename);
+  g_free(upload->content_type);
+  if (upload->data != NULL) {
+    g_byte_array_unref(upload->data);
+  }
+  g_free(upload);
 }
 
 static void
@@ -94,14 +134,23 @@ collect_post_field(void *cls,
   gchar *existing = NULL;
   gchar *chunk = NULL;
   gchar *combined = NULL;
+  PhilatelistHttpUpload *upload = NULL;
 
   (void) kind;
-  (void) filename;
-  (void) content_type;
   (void) transfer_encoding;
   (void) off;
 
   if (key == NULL || size == 0) {
+    return MHD_YES;
+  }
+
+  if (filename != NULL && filename[0] != '\0') {
+    upload = g_hash_table_lookup(state->file_fields, key);
+    if (upload == NULL) {
+      upload = philatelist_http_upload_new(filename, content_type, NULL, 0);
+      g_hash_table_replace(state->file_fields, g_strdup(key), upload);
+    }
+    g_byte_array_append(upload->data, (const guint8 *) data, size);
     return MHD_YES;
   }
 
@@ -159,6 +208,10 @@ handle_http_request(void *cls,
     state = g_new0(HttpConnectionState, 1);
     state->form_fields = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
     state->query_params = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    state->file_fields = g_hash_table_new_full(g_str_hash,
+                                               g_str_equal,
+                                               g_free,
+                                               (GDestroyNotify) philatelist_http_upload_free);
     MHD_get_connection_values(connection, MHD_GET_ARGUMENT_KIND, &collect_query_param, state);
     if (g_strcmp0(method, "POST") == 0) {
       state->post_processor = MHD_create_post_processor(connection,
@@ -183,6 +236,7 @@ handle_http_request(void *cls,
   request.form_fields = state->form_fields;
   request.cookies = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
   request.query_params = state->query_params;
+  request.file_fields = state->file_fields;
 
   cookie_value = MHD_lookup_connection_value(connection, MHD_COOKIE_KIND, "philatelist_session");
   if (cookie_value != NULL) {
@@ -260,6 +314,17 @@ request_query_value(const PhilatelistHttpRequest *request,
   }
 
   return g_hash_table_lookup(request->query_params, key);
+}
+
+static PhilatelistHttpUpload *
+request_file_value(const PhilatelistHttpRequest *request,
+                   const gchar *key)
+{
+  if (request->file_fields == NULL) {
+    return NULL;
+  }
+
+  return g_hash_table_lookup(request->file_fields, key);
 }
 
 static gboolean
@@ -659,8 +724,9 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     gchar *collection_slug = NULL;
     gchar *title = NULL;
     gchar *description = NULL;
-    gchar *image_path = NULL;
+    gchar *stored_image_path = NULL;
     PhilatelistCollection *collection = NULL;
+    PhilatelistHttpUpload *upload = NULL;
 
     if (!request_session_username(config, request, &session_username)) {
       set_redirect_response(response, 303, "/admin/login");
@@ -670,18 +736,34 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     collection_slug = request_form_value(request, "collection_slug");
     title = request_form_value(request, "title");
     description = request_form_value(request, "description");
-    image_path = request_form_value(request, "image_path");
+    upload = request_file_value(request, "image");
 
     if (collection_slug == NULL || title == NULL ||
         !philatelist_collection_get_by_slug(config, collection_slug, &collection, &error) ||
         collection == NULL ||
+        upload == NULL ||
+        upload->data == NULL ||
+        upload->data->len == 0 ||
+        !philatelist_storage_store_image(config,
+                                         upload->filename,
+                                         upload->data->data,
+                                         upload->data->len,
+                                         &stored_image_path,
+                                         &error) ||
         !philatelist_stamp_create(config,
                                   collection->id,
                                   title,
                                   description != NULL ? description : "",
-                                  image_path != NULL ? image_path : "",
+                                  stored_image_path != NULL ? stored_image_path : "",
                                   NULL,
                                   &error)) {
+      if (stored_image_path != NULL) {
+        gchar *absolute_path = philatelist_storage_absolute_path(config, stored_image_path);
+        if (absolute_path != NULL) {
+          g_remove(absolute_path);
+          g_free(absolute_path);
+        }
+      }
       const gchar *message = error != NULL ? error->message : "invalid stamp";
       set_html_response(response,
                         400,
@@ -689,14 +771,14 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
                                                             message,
                                                             title,
                                                             description,
-                                                            image_path));
+                                                            NULL));
       g_clear_error(&error);
       philatelist_collection_free(collection);
       g_free(session_username);
       g_free(collection_slug);
       g_free(title);
       g_free(description);
-      g_free(image_path);
+      g_free(stored_image_path);
       return TRUE;
     }
 
@@ -706,7 +788,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     g_free(collection_slug);
     g_free(title);
     g_free(description);
-    g_free(image_path);
+    g_free(stored_image_path);
     return TRUE;
   }
 

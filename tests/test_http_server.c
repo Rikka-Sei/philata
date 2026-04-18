@@ -6,6 +6,7 @@
 #include "philatelist/migrate.h"
 #include "philatelist/http_server.h"
 #include "philatelist/stamp.h"
+#include "philatelist/storage.h"
 #include "philatelist/tag.h"
 
 static void
@@ -17,6 +18,7 @@ init_sqlite_config(PhilatelistConfig *config,
   config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
   config->sqlite_path = g_strdup(db_path);
   config->migration_dir = g_strdup(migration_dir);
+  config->storage_root_dir = g_strdup_printf("%s.storage", db_path);
   config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
   config->template_compiled_cache_enabled = TRUE;
   config->template_render_cache_enabled = TRUE;
@@ -29,6 +31,7 @@ clear_inline_config(PhilatelistConfig *config)
 {
   g_free(config->sqlite_path);
   g_free(config->migration_dir);
+  g_free(config->storage_root_dir);
   if (config->template_system_dirs != NULL) {
     g_ptr_array_unref(config->template_system_dirs);
   }
@@ -53,6 +56,10 @@ init_request(PhilatelistHttpRequest *request,
   request->form_fields = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
   request->cookies = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
   request->query_params = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+  request->file_fields = g_hash_table_new_full(g_str_hash,
+                                               g_str_equal,
+                                               g_free,
+                                               (GDestroyNotify) philatelist_http_upload_free);
 }
 
 static void
@@ -66,6 +73,9 @@ clear_request(PhilatelistHttpRequest *request)
   }
   if (request->query_params != NULL) {
     g_hash_table_unref(request->query_params);
+  }
+  if (request->file_fields != NULL) {
+    g_hash_table_unref(request->file_fields);
   }
 }
 
@@ -305,7 +315,12 @@ test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("collection_slug"), g_strdup("china-1897"));
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("title"), g_strdup("Red Revenue"));
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("description"), g_strdup("Classic overprint issue"));
-  g_hash_table_insert(create_stamp_request.form_fields, g_strdup("image_path"), g_strdup("/images/red-revenue.jpg"));
+  g_hash_table_insert(create_stamp_request.file_fields,
+                      g_strdup("image"),
+                      philatelist_http_upload_new("red-revenue.jpg",
+                                                  "image/jpeg",
+                                                  (const guint8 *) "\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x02\x00\x00\x01",
+                                                  16));
   g_assert_true(philatelist_http_dispatch_request(&config, &create_stamp_request, &create_stamp_response));
   g_assert_cmpuint(create_stamp_response.status_code, ==, 303);
   g_assert_cmpstr(g_hash_table_lookup(create_stamp_response.headers, "Location"), ==, "/collections/china-1897");
@@ -335,6 +350,7 @@ test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
   g_assert_true(philatelist_http_dispatch_request(&config, &stamp_detail_request, &stamp_detail_response));
   g_assert_cmpuint(stamp_detail_response.status_code, ==, 200);
   g_assert_nonnull(g_strstr_len(stamp_detail_response.body, -1, "Classic overprint issue"));
+  g_assert_nonnull(g_strstr_len(stamp_detail_response.body, -1, "images/"));
 
   init_request(&tag_detail_request, "GET", "/tags/region/china");
   g_assert_true(philatelist_http_dispatch_request(&config, &tag_detail_request, &tag_detail_response));

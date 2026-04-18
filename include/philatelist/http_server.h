@@ -10,11 +10,18 @@ G_BEGIN_DECLS
 typedef struct _PhilatelistHttpServer PhilatelistHttpServer;
 
 typedef struct {
+  gchar *filename;
+  gchar *content_type;
+  GByteArray *data;
+} PhilatelistHttpUpload;
+
+typedef struct {
   const gchar *method;
   const gchar *path;
   GHashTable *form_fields;
   GHashTable *cookies;
   GHashTable *query_params;
+  GHashTable *file_fields;
 } PhilatelistHttpRequest;
 
 typedef struct {
@@ -27,6 +34,13 @@ typedef struct {
 gboolean philatelist_http_dispatch_request(const PhilatelistConfig *config,
                                            const PhilatelistHttpRequest *request,
                                            PhilatelistHttpResponse *response);
+
+PhilatelistHttpUpload *philatelist_http_upload_new(const gchar *filename,
+                                                   const gchar *content_type,
+                                                   const guint8 *data,
+                                                   gsize data_len);
+
+void philatelist_http_upload_free(PhilatelistHttpUpload *upload);
 
 void philatelist_http_response_clear(PhilatelistHttpResponse *response);
 
