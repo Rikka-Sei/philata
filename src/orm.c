@@ -216,6 +216,49 @@ philatelist_orm_commit(PhilatelistOrm *orm,
   return gda_connection_commit_transaction(orm->connection, NULL, error);
 }
 
+gint64
+philatelist_orm_value_as_int64(const GValue *value)
+{
+  if (value == NULL) {
+    return 0;
+  }
+
+  if (G_VALUE_HOLDS_INT64(value)) {
+    return g_value_get_int64(value);
+  }
+  if (G_VALUE_HOLDS_INT(value)) {
+    return (gint64) g_value_get_int(value);
+  }
+  if (G_VALUE_HOLDS_UINT(value)) {
+    return (gint64) g_value_get_uint(value);
+  }
+  if (G_VALUE_HOLDS_UINT64(value)) {
+    return (gint64) g_value_get_uint64(value);
+  }
+  if (G_VALUE_HOLDS_LONG(value)) {
+    return (gint64) g_value_get_long(value);
+  }
+  if (G_VALUE_HOLDS_ULONG(value)) {
+    return (gint64) g_value_get_ulong(value);
+  }
+
+  return 0;
+}
+
+gchar *
+philatelist_orm_value_dup_string(const GValue *value)
+{
+  if (value == NULL) {
+    return g_strdup("");
+  }
+
+  if (G_VALUE_HOLDS_STRING(value)) {
+    return g_strdup(g_value_get_string(value));
+  }
+
+  return g_strdup_value_contents(value);
+}
+
 void
 philatelist_orm_rollback(PhilatelistOrm *orm)
 {

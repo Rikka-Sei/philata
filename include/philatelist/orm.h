@@ -60,6 +60,10 @@ gboolean philatelist_orm_begin(PhilatelistOrm *orm,
 gboolean philatelist_orm_commit(PhilatelistOrm *orm,
                                 GError **error);
 
+gint64 philatelist_orm_value_as_int64(const GValue *value);
+
+gchar *philatelist_orm_value_dup_string(const GValue *value);
+
 void philatelist_orm_rollback(PhilatelistOrm *orm);
 
 void philatelist_orm_close(PhilatelistOrm *orm);

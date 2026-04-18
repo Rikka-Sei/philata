@@ -195,6 +195,7 @@ int
 main(int argc, char **argv)
 {
   g_test_init(&argc, &argv, NULL);
+  g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
 
   g_test_add_func("/collection/create-and-list-public",
                   test_create_and_list_public_collections);
