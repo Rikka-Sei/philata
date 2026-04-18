@@ -5,6 +5,7 @@
 #include "philatelist/migrate.h"
 #include "philatelist/gemini_server.h"
 #include "philatelist/stamp.h"
+#include "philatelist/tag.h"
 
 static void
 init_sqlite_config(PhilatelistConfig *config,
@@ -100,6 +101,7 @@ test_dispatches_real_collection_from_database(void)
   PhilatelistConfig config;
   PhilatelistGeminiResponse response = { 0 };
   PhilatelistGeminiResponse stamp_response = { 0 };
+  PhilatelistGeminiResponse tag_response = { 0 };
   gint64 collection_id = 0;
   gint64 stamp_id = 0;
   gchar *stamp_path = NULL;
@@ -125,6 +127,8 @@ test_dispatches_real_collection_from_database(void)
                                          &stamp_id,
                                          &error));
   g_assert_no_error(error);
+  g_assert_true(philatelist_tag_attach_to_stamp(&config, stamp_id, "region", "china", NULL, &error));
+  g_assert_no_error(error);
 
   g_assert_true(philatelist_gemini_dispatch_path(&config, "/collections/china-1897", &response));
   g_assert_cmpuint(response.status_code, ==, 20);
@@ -136,9 +140,13 @@ test_dispatches_real_collection_from_database(void)
   g_assert_true(philatelist_gemini_dispatch_path(&config, stamp_path, &stamp_response));
   g_assert_cmpuint(stamp_response.status_code, ==, 20);
   g_assert_nonnull(g_strstr_len(stamp_response.body, -1, "Classic overprint issue"));
+  g_assert_true(philatelist_gemini_dispatch_path(&config, "/tags/region/china", &tag_response));
+  g_assert_cmpuint(tag_response.status_code, ==, 20);
+  g_assert_nonnull(g_strstr_len(tag_response.body, -1, "Red Revenue"));
 
   philatelist_gemini_response_clear(&response);
   philatelist_gemini_response_clear(&stamp_response);
+  philatelist_gemini_response_clear(&tag_response);
   g_free(stamp_path);
   clear_inline_config(&config);
   g_assert_cmpint(g_remove(db_path), ==, 0);

@@ -9,6 +9,8 @@ test_public_http_paths_accept_public_endpoints(void)
   g_assert_true(philatelist_route_is_public_http_path("/collections"));
   g_assert_true(philatelist_route_is_public_http_path("/collections/china-1897"));
   g_assert_true(philatelist_route_is_public_http_path("/stamps/42"));
+  g_assert_true(philatelist_route_is_public_http_path("/tags"));
+  g_assert_true(philatelist_route_is_public_http_path("/tags/region/china"));
 }
 
 static void

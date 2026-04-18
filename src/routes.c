@@ -28,6 +28,14 @@ philatelist_route_is_public_http_path(const gchar *path)
     return path_has_non_empty_suffix(path, "/stamps/");
   }
 
+  if (g_strcmp0(path, "/tags") == 0) {
+    return TRUE;
+  }
+
+  if (g_str_has_prefix(path, "/tags/")) {
+    return path_has_non_empty_suffix(path, "/tags/");
+  }
+
   return FALSE;
 }
 

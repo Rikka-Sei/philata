@@ -6,6 +6,7 @@
 #include "philatelist/collection.h"
 #include "philatelist/config.h"
 #include "philatelist/stamp.h"
+#include "philatelist/tag.h"
 
 G_BEGIN_DECLS
 
@@ -33,6 +34,13 @@ gchar *philatelist_render_admin_stamp_form(const PhilatelistCollection *collecti
                                            const gchar *title,
                                            const gchar *description,
                                            const gchar *image_path);
+gchar *philatelist_render_admin_tag_form(const PhilatelistStamp *stamp,
+                                         const gchar *error_message,
+                                         const gchar *category,
+                                         const gchar *value);
+gchar *philatelist_render_tag_listing(const GPtrArray *tags);
+gchar *philatelist_render_tag_detail(const PhilatelistTag *tag,
+                                     const GPtrArray *stamps);
 gchar *philatelist_render_gemini_homepage(void);
 gchar *philatelist_render_gemini_collection_listing(void);
 gchar *philatelist_render_gemini_collection_listing_with_items(const GPtrArray *collections);
@@ -43,6 +51,9 @@ gchar *philatelist_render_stamp_detail(const PhilatelistCollection *collection,
                                        const PhilatelistStamp *stamp);
 gchar *philatelist_render_gemini_stamp_detail(const PhilatelistCollection *collection,
                                               const PhilatelistStamp *stamp);
+gchar *philatelist_render_gemini_tag_listing(const GPtrArray *tags);
+gchar *philatelist_render_gemini_tag_detail(const PhilatelistTag *tag,
+                                            const GPtrArray *stamps);
 gchar *philatelist_render_gemini_stamp_listing(void);
 
 G_END_DECLS

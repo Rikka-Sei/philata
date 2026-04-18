@@ -4,6 +4,7 @@ EXTRA_DIST = \
 	templates/builtin/admin/collection_form.html.tpl \
 	templates/builtin/admin/dashboard.html.tpl \
 	templates/builtin/admin/stamp_form.html.tpl \
+	templates/builtin/admin/tag_form.html.tpl \
 	tools/embed-templates.sh \
 	templates/builtin/admin/login.html.tpl \
 	templates/builtin/partials/footer.html.tpl \
@@ -16,6 +17,10 @@ EXTRA_DIST = \
 	templates/builtin/public/home.html.tpl \
 	templates/builtin/public/stamp.gmi.tpl \
 	templates/builtin/public/stamp.html.tpl \
+	templates/builtin/public/tag.gmi.tpl \
+	templates/builtin/public/tag.html.tpl \
+	templates/builtin/public/tags.gmi.tpl \
+	templates/builtin/public/tags.html.tpl \
 	templates/builtin/public/stamps.gmi.tpl
 
 SUBDIRS = src tests

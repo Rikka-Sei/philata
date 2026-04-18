@@ -8,6 +8,7 @@
 #include "philatelist/render.h"
 #include "philatelist/session.h"
 #include "philatelist/stamp.h"
+#include "philatelist/tag.h"
 
 typedef struct {
   GHashTable *form_fields;
@@ -315,6 +316,53 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
       return TRUE;
     }
 
+    if (g_strcmp0(request->path, "/tags") == 0) {
+      GPtrArray *tags = config != NULL ? philatelist_tag_list_all(config, &error) : NULL;
+      set_html_response(response,
+                        200,
+                        tags != NULL
+                          ? philatelist_render_tag_listing(tags)
+                          : g_strdup("<!DOCTYPE html><html><body><h1>Tags</h1></body></html>"));
+      if (tags != NULL) {
+        g_ptr_array_unref(tags);
+      } else {
+        g_clear_error(&error);
+      }
+      return TRUE;
+    }
+
+    if (g_str_has_prefix(request->path, "/tags/")) {
+      const gchar *rest = request->path + strlen("/tags/");
+      const gchar *slash = strchr(rest, '/');
+      gchar *category = NULL;
+      PhilatelistTag *tag = NULL;
+      GPtrArray *stamps = NULL;
+
+      if (slash == NULL || slash == rest || slash[1] == '\0') {
+        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+        return TRUE;
+      }
+
+      category = g_strndup(rest, slash - rest);
+      if (config != NULL &&
+          philatelist_tag_find(config, category, slash + 1, &tag, &error) &&
+          tag != NULL) {
+        stamps = philatelist_tag_list_public_stamps(config, tag->category, tag->value, &error);
+        set_html_response(response, 200, philatelist_render_tag_detail(tag, stamps));
+        if (stamps != NULL) {
+          g_ptr_array_unref(stamps);
+        } else {
+          g_clear_error(&error);
+        }
+        philatelist_tag_free(tag);
+      } else {
+        g_clear_error(&error);
+        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      }
+      g_free(category);
+      return TRUE;
+    }
+
     if (g_str_has_prefix(request->path, "/collections/")) {
       PhilatelistCollection *collection = NULL;
       GPtrArray *stamps = NULL;
@@ -430,6 +478,35 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
 
       g_free(session_username);
       g_free(slug);
+      return TRUE;
+    }
+
+    if (g_str_has_prefix(request->path, "/admin/stamps/") &&
+        g_str_has_suffix(request->path, "/tags/new")) {
+      guint64 stamp_id = 0;
+      gchar *id_text = g_strndup(request->path + strlen("/admin/stamps/"),
+                                 strlen(request->path) - strlen("/admin/stamps/") - strlen("/tags/new"));
+      PhilatelistStamp *stamp = NULL;
+
+      if (!request_session_username(config, request, &session_username)) {
+        g_free(id_text);
+        set_redirect_response(response, 303, "/admin/login");
+        return TRUE;
+      }
+
+      if (philatelist_input_parse_uint64(id_text, &stamp_id, &error) &&
+          config != NULL &&
+          philatelist_stamp_get_by_id(config, (gint64) stamp_id, &stamp, &error) &&
+          stamp != NULL) {
+        set_html_response(response, 200, philatelist_render_admin_tag_form(stamp, NULL, NULL, NULL));
+        philatelist_stamp_free(stamp);
+      } else {
+        g_clear_error(&error);
+        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      }
+
+      g_free(session_username);
+      g_free(id_text);
       return TRUE;
     }
   }
@@ -574,6 +651,54 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     g_free(title);
     g_free(description);
     g_free(image_path);
+    return TRUE;
+  }
+
+  if (g_strcmp0(request->method, "POST") == 0 &&
+      g_str_has_prefix(request->path, "/admin/stamps/") &&
+      g_str_has_suffix(request->path, "/tags")) {
+    guint64 stamp_id = 0;
+    gchar *id_text = g_strndup(request->path + strlen("/admin/stamps/"),
+                               strlen(request->path) - strlen("/admin/stamps/") - strlen("/tags"));
+    gchar *category = NULL;
+    gchar *value = NULL;
+    PhilatelistStamp *stamp = NULL;
+
+    if (!request_session_username(config, request, &session_username)) {
+      g_free(id_text);
+      set_redirect_response(response, 303, "/admin/login");
+      return TRUE;
+    }
+
+    category = request_form_value(request, "category");
+    value = request_form_value(request, "value");
+
+    if (!philatelist_input_parse_uint64(id_text, &stamp_id, &error) ||
+        config == NULL ||
+        !philatelist_stamp_get_by_id(config, (gint64) stamp_id, &stamp, &error) ||
+        stamp == NULL ||
+        category == NULL ||
+        value == NULL ||
+        !philatelist_tag_attach_to_stamp(config, (gint64) stamp_id, category, value, NULL, &error)) {
+      const gchar *message = error != NULL ? error->message : "invalid tag";
+      set_html_response(response,
+                        400,
+                        philatelist_render_admin_tag_form(stamp, message, category, value));
+      g_clear_error(&error);
+      philatelist_stamp_free(stamp);
+      g_free(session_username);
+      g_free(id_text);
+      g_free(category);
+      g_free(value);
+      return TRUE;
+    }
+
+    set_redirect_response(response, 303, g_strdup_printf("/stamps/%" G_GINT64_FORMAT, (gint64) stamp_id));
+    philatelist_stamp_free(stamp);
+    g_free(session_username);
+    g_free(id_text);
+    g_free(category);
+    g_free(value);
     return TRUE;
   }
 

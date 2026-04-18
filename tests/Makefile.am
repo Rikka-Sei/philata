@@ -20,6 +20,7 @@ check_PROGRAMS = \
 	test_routes \
 	test_session \
 	test_stamp \
+	test_tag \
 	test_template
 
 TESTS = $(check_PROGRAMS)
@@ -36,4 +37,5 @@ test_render_SOURCES = test_render.c
 test_routes_SOURCES = test_routes.c
 test_session_SOURCES = test_session.c
 test_stamp_SOURCES = test_stamp.c
+test_tag_SOURCES = test_tag.c
 test_template_SOURCES = test_template.c

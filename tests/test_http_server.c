@@ -249,15 +249,19 @@ test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
   PhilatelistHttpRequest login_request = { 0 };
   PhilatelistHttpRequest create_request = { 0 };
   PhilatelistHttpRequest create_stamp_request = { 0 };
+  PhilatelistHttpRequest create_tag_request = { 0 };
   PhilatelistHttpRequest list_request = { 0 };
   PhilatelistHttpRequest detail_request = { 0 };
   PhilatelistHttpRequest stamp_detail_request = { 0 };
+  PhilatelistHttpRequest tag_detail_request = { 0 };
   PhilatelistHttpResponse login_response = { 0 };
   PhilatelistHttpResponse create_response = { 0 };
   PhilatelistHttpResponse create_stamp_response = { 0 };
+  PhilatelistHttpResponse create_tag_response = { 0 };
   PhilatelistHttpResponse list_response = { 0 };
   PhilatelistHttpResponse detail_response = { 0 };
   PhilatelistHttpResponse stamp_detail_response = { 0 };
+  PhilatelistHttpResponse tag_detail_response = { 0 };
   gchar *cookie_value = NULL;
   gchar **parts = NULL;
   GError *error = NULL;
@@ -301,6 +305,16 @@ test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
   g_assert_cmpuint(create_stamp_response.status_code, ==, 303);
   g_assert_cmpstr(g_hash_table_lookup(create_stamp_response.headers, "Location"), ==, "/collections/china-1897");
 
+  init_request(&create_tag_request, "POST", "/admin/stamps/1/tags");
+  g_hash_table_insert(create_tag_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(parts[0] + strlen("philatelist_session=")));
+  g_hash_table_insert(create_tag_request.form_fields, g_strdup("category"), g_strdup("region"));
+  g_hash_table_insert(create_tag_request.form_fields, g_strdup("value"), g_strdup("china"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &create_tag_request, &create_tag_response));
+  g_assert_cmpuint(create_tag_response.status_code, ==, 303);
+  g_assert_cmpstr(g_hash_table_lookup(create_tag_response.headers, "Location"), ==, "/stamps/1");
+
   init_request(&list_request, "GET", "/collections");
   g_assert_true(philatelist_http_dispatch_request(&config, &list_request, &list_response));
   g_assert_cmpuint(list_response.status_code, ==, 200);
@@ -317,18 +331,27 @@ test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
   g_assert_cmpuint(stamp_detail_response.status_code, ==, 200);
   g_assert_nonnull(g_strstr_len(stamp_detail_response.body, -1, "Classic overprint issue"));
 
+  init_request(&tag_detail_request, "GET", "/tags/region/china");
+  g_assert_true(philatelist_http_dispatch_request(&config, &tag_detail_request, &tag_detail_response));
+  g_assert_cmpuint(tag_detail_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(tag_detail_response.body, -1, "Red Revenue"));
+
   clear_request(&login_request);
   clear_request(&create_request);
   clear_request(&create_stamp_request);
+  clear_request(&create_tag_request);
   clear_request(&list_request);
   clear_request(&detail_request);
   clear_request(&stamp_detail_request);
+  clear_request(&tag_detail_request);
   philatelist_http_response_clear(&login_response);
   philatelist_http_response_clear(&create_response);
   philatelist_http_response_clear(&create_stamp_response);
+  philatelist_http_response_clear(&create_tag_response);
   philatelist_http_response_clear(&list_response);
   philatelist_http_response_clear(&detail_response);
   philatelist_http_response_clear(&stamp_detail_response);
+  philatelist_http_response_clear(&tag_detail_response);
   g_strfreev(parts);
   g_free(cookie_value);
   clear_inline_config(&config);

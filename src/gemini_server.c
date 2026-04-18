@@ -6,6 +6,7 @@
 #include "philatelist/input.h"
 #include "philatelist/render.h"
 #include "philatelist/stamp.h"
+#include "philatelist/tag.h"
 
 struct _PhilatelistGeminiServer {
   const PhilatelistConfig *config;
@@ -221,6 +222,52 @@ philatelist_gemini_dispatch_path(const PhilatelistConfig *config,
     if (collections != NULL) {
       g_ptr_array_unref(collections);
     }
+    return TRUE;
+  }
+
+  if (g_strcmp0(path, "/tags") == 0) {
+    GPtrArray *tags = config != NULL ? philatelist_tag_list_all(config, NULL) : NULL;
+    set_gemini_response(response,
+                        20,
+                        g_strdup("text/gemini; charset=utf-8"),
+                        tags != NULL
+                          ? philatelist_render_gemini_tag_listing(tags)
+                          : g_strdup("# Tags\n"));
+    if (tags != NULL) {
+      g_ptr_array_unref(tags);
+    }
+    return TRUE;
+  }
+
+  if (g_str_has_prefix(path, "/tags/")) {
+    const gchar *rest = path + strlen("/tags/");
+    const gchar *slash = strchr(rest, '/');
+    gchar *category = NULL;
+    PhilatelistTag *tag = NULL;
+    GPtrArray *stamps = NULL;
+
+    if (slash == NULL || slash == rest || slash[1] == '\0') {
+      set_gemini_response(response, 51, g_strdup("Not Found"), NULL);
+      return TRUE;
+    }
+
+    category = g_strndup(rest, slash - rest);
+    if (config != NULL &&
+        philatelist_tag_find(config, category, slash + 1, &tag, NULL) &&
+        tag != NULL) {
+      stamps = philatelist_tag_list_public_stamps(config, tag->category, tag->value, NULL);
+      set_gemini_response(response,
+                          20,
+                          g_strdup("text/gemini; charset=utf-8"),
+                          philatelist_render_gemini_tag_detail(tag, stamps));
+      if (stamps != NULL) {
+        g_ptr_array_unref(stamps);
+      }
+      philatelist_tag_free(tag);
+    } else {
+      set_gemini_response(response, 51, g_strdup("Not Found"), NULL);
+    }
+    g_free(category);
     return TRUE;
   }
 
