@@ -5,6 +5,7 @@
 #include "philatelist/collection.h"
 #include "philatelist/migrate.h"
 #include "philatelist/http_server.h"
+#include "philatelist/stamp.h"
 
 static void
 init_sqlite_config(PhilatelistConfig *config,
@@ -240,19 +241,23 @@ test_allows_admin_page_with_valid_session_cookie(void)
 }
 
 static void
-test_admin_can_create_collection_and_public_pages_show_it(void)
+test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
 {
   gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-collection.db", NULL);
   gchar *migration_dir = project_migrations_dir();
   PhilatelistConfig config;
   PhilatelistHttpRequest login_request = { 0 };
   PhilatelistHttpRequest create_request = { 0 };
+  PhilatelistHttpRequest create_stamp_request = { 0 };
   PhilatelistHttpRequest list_request = { 0 };
   PhilatelistHttpRequest detail_request = { 0 };
+  PhilatelistHttpRequest stamp_detail_request = { 0 };
   PhilatelistHttpResponse login_response = { 0 };
   PhilatelistHttpResponse create_response = { 0 };
+  PhilatelistHttpResponse create_stamp_response = { 0 };
   PhilatelistHttpResponse list_response = { 0 };
   PhilatelistHttpResponse detail_response = { 0 };
+  PhilatelistHttpResponse stamp_detail_response = { 0 };
   gchar *cookie_value = NULL;
   gchar **parts = NULL;
   GError *error = NULL;
@@ -284,6 +289,18 @@ test_admin_can_create_collection_and_public_pages_show_it(void)
   g_assert_cmpuint(create_response.status_code, ==, 303);
   g_assert_cmpstr(g_hash_table_lookup(create_response.headers, "Location"), ==, "/admin");
 
+  init_request(&create_stamp_request, "POST", "/admin/stamps");
+  g_hash_table_insert(create_stamp_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(parts[0] + strlen("philatelist_session=")));
+  g_hash_table_insert(create_stamp_request.form_fields, g_strdup("collection_slug"), g_strdup("china-1897"));
+  g_hash_table_insert(create_stamp_request.form_fields, g_strdup("title"), g_strdup("Red Revenue"));
+  g_hash_table_insert(create_stamp_request.form_fields, g_strdup("description"), g_strdup("Classic overprint issue"));
+  g_hash_table_insert(create_stamp_request.form_fields, g_strdup("image_path"), g_strdup("/images/red-revenue.jpg"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &create_stamp_request, &create_stamp_response));
+  g_assert_cmpuint(create_stamp_response.status_code, ==, 303);
+  g_assert_cmpstr(g_hash_table_lookup(create_stamp_response.headers, "Location"), ==, "/collections/china-1897");
+
   init_request(&list_request, "GET", "/collections");
   g_assert_true(philatelist_http_dispatch_request(&config, &list_request, &list_response));
   g_assert_cmpuint(list_response.status_code, ==, 200);
@@ -293,15 +310,25 @@ test_admin_can_create_collection_and_public_pages_show_it(void)
   g_assert_true(philatelist_http_dispatch_request(&config, &detail_request, &detail_response));
   g_assert_cmpuint(detail_response.status_code, ==, 200);
   g_assert_nonnull(g_strstr_len(detail_response.body, -1, "First public collection"));
+  g_assert_nonnull(g_strstr_len(detail_response.body, -1, "Red Revenue"));
+
+  init_request(&stamp_detail_request, "GET", "/stamps/1");
+  g_assert_true(philatelist_http_dispatch_request(&config, &stamp_detail_request, &stamp_detail_response));
+  g_assert_cmpuint(stamp_detail_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(stamp_detail_response.body, -1, "Classic overprint issue"));
 
   clear_request(&login_request);
   clear_request(&create_request);
+  clear_request(&create_stamp_request);
   clear_request(&list_request);
   clear_request(&detail_request);
+  clear_request(&stamp_detail_request);
   philatelist_http_response_clear(&login_response);
   philatelist_http_response_clear(&create_response);
+  philatelist_http_response_clear(&create_stamp_response);
   philatelist_http_response_clear(&list_response);
   philatelist_http_response_clear(&detail_response);
+  philatelist_http_response_clear(&stamp_detail_response);
   g_strfreev(parts);
   g_free(cookie_value);
   clear_inline_config(&config);
@@ -339,8 +366,8 @@ main(int argc, char **argv)
                   test_requires_session_cookie_for_admin_page);
   g_test_add_func("/http/dispatch/allows-admin-page-with-valid-session-cookie",
                   test_allows_admin_page_with_valid_session_cookie);
-  g_test_add_func("/http/dispatch/admin-can-create-collection-and-public-pages-show-it",
-                  test_admin_can_create_collection_and_public_pages_show_it);
+  g_test_add_func("/http/dispatch/admin-can-create-collection-and-stamp-and-public-pages-show-them",
+                  test_admin_can_create_collection_and_stamp_and_public_pages_show_them);
   g_test_add_func("/http/dispatch/returns-not-found-for-unknown-paths",
                   test_returns_not_found_for_unknown_paths);
 

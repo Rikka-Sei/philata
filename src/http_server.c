@@ -4,8 +4,10 @@
 
 #include "philatelist/auth.h"
 #include "philatelist/collection.h"
+#include "philatelist/input.h"
 #include "philatelist/render.h"
 #include "philatelist/session.h"
+#include "philatelist/stamp.h"
 
 typedef struct {
   GHashTable *form_fields;
@@ -315,17 +317,51 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
 
     if (g_str_has_prefix(request->path, "/collections/")) {
       PhilatelistCollection *collection = NULL;
+      GPtrArray *stamps = NULL;
       const gchar *slug = request->path + strlen("/collections/");
 
       if (config != NULL &&
           philatelist_collection_get_public_by_slug(config, slug, &collection, &error) &&
           collection != NULL) {
-        set_html_response(response, 200, philatelist_render_collection_detail(collection));
+        stamps = philatelist_stamp_list_for_collection(config, collection->id, &error);
+        set_html_response(response,
+                          200,
+                          philatelist_render_collection_detail_with_stamps(collection, stamps));
+        if (stamps != NULL) {
+          g_ptr_array_unref(stamps);
+        } else {
+          g_clear_error(&error);
+        }
         philatelist_collection_free(collection);
       } else {
         g_clear_error(&error);
         set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
       }
+      return TRUE;
+    }
+
+    if (g_str_has_prefix(request->path, "/stamps/")) {
+      const gchar *id_text = request->path + strlen("/stamps/");
+      guint64 stamp_id = 0;
+      PhilatelistStamp *stamp = NULL;
+      PhilatelistCollection *collection = NULL;
+
+      if (!philatelist_input_parse_uint64(id_text, &stamp_id, &error) ||
+          config == NULL ||
+          !philatelist_stamp_get_public_by_id(config, (gint64) stamp_id, &stamp, &error) ||
+          stamp == NULL) {
+        g_clear_error(&error);
+        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+        philatelist_stamp_free(stamp);
+        return TRUE;
+      }
+
+      if (!philatelist_collection_get_by_id(config, stamp->collection_id, &collection, &error)) {
+        g_clear_error(&error);
+      }
+      set_html_response(response, 200, philatelist_render_stamp_detail(collection, stamp));
+      philatelist_collection_free(collection);
+      philatelist_stamp_free(stamp);
       return TRUE;
     }
 
@@ -366,6 +402,34 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
 
       set_html_response(response, 200, philatelist_render_admin_collection_form(NULL, NULL, NULL, NULL, TRUE));
       g_free(session_username);
+      return TRUE;
+    }
+
+    if (g_str_has_prefix(request->path, "/admin/collections/") &&
+        g_str_has_suffix(request->path, "/stamps/new")) {
+      const gchar *slug_start = request->path + strlen("/admin/collections/");
+      gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/stamps/new");
+      gchar *slug = g_strndup(slug_start, slug_length);
+      PhilatelistCollection *collection = NULL;
+
+      if (!request_session_username(config, request, &session_username)) {
+        g_free(slug);
+        set_redirect_response(response, 303, "/admin/login");
+        return TRUE;
+      }
+
+      if (config != NULL &&
+          philatelist_collection_get_by_slug(config, slug, &collection, &error) &&
+          collection != NULL) {
+        set_html_response(response, 200, philatelist_render_admin_stamp_form(collection, NULL, NULL, NULL, NULL));
+        philatelist_collection_free(collection);
+      } else {
+        g_clear_error(&error);
+        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      }
+
+      g_free(session_username);
+      g_free(slug);
       return TRUE;
     }
   }
@@ -455,6 +519,61 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     g_free(slug);
     g_free(title);
     g_free(description);
+    return TRUE;
+  }
+
+  if (g_strcmp0(request->method, "POST") == 0 && g_strcmp0(request->path, "/admin/stamps") == 0) {
+    gchar *collection_slug = NULL;
+    gchar *title = NULL;
+    gchar *description = NULL;
+    gchar *image_path = NULL;
+    PhilatelistCollection *collection = NULL;
+
+    if (!request_session_username(config, request, &session_username)) {
+      set_redirect_response(response, 303, "/admin/login");
+      return TRUE;
+    }
+
+    collection_slug = request_form_value(request, "collection_slug");
+    title = request_form_value(request, "title");
+    description = request_form_value(request, "description");
+    image_path = request_form_value(request, "image_path");
+
+    if (collection_slug == NULL || title == NULL ||
+        !philatelist_collection_get_by_slug(config, collection_slug, &collection, &error) ||
+        collection == NULL ||
+        !philatelist_stamp_create(config,
+                                  collection->id,
+                                  title,
+                                  description != NULL ? description : "",
+                                  image_path != NULL ? image_path : "",
+                                  NULL,
+                                  &error)) {
+      const gchar *message = error != NULL ? error->message : "invalid stamp";
+      set_html_response(response,
+                        400,
+                        philatelist_render_admin_stamp_form(collection,
+                                                            message,
+                                                            title,
+                                                            description,
+                                                            image_path));
+      g_clear_error(&error);
+      philatelist_collection_free(collection);
+      g_free(session_username);
+      g_free(collection_slug);
+      g_free(title);
+      g_free(description);
+      g_free(image_path);
+      return TRUE;
+    }
+
+    set_redirect_response(response, 303, g_strdup_printf("/collections/%s", collection->slug));
+    philatelist_collection_free(collection);
+    g_free(session_username);
+    g_free(collection_slug);
+    g_free(title);
+    g_free(description);
+    g_free(image_path);
     return TRUE;
   }
 

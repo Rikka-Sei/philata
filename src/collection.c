@@ -280,6 +280,51 @@ sqlite_get_collection_by_slug(PhilatelistDb *db,
 }
 
 static gboolean
+sqlite_get_collection_by_id(PhilatelistDb *db,
+                            gint64 collection_id,
+                            PhilatelistCollection **collection,
+                            GError **error)
+{
+  sqlite3_stmt *stmt = NULL;
+  int rc = SQLITE_ERROR;
+
+  *collection = NULL;
+
+  rc = sqlite3_prepare_v2(db->handle.sqlite,
+                          "SELECT id, slug, title, description, is_public FROM collections WHERE id = ? LIMIT 1",
+                          -1,
+                          &stmt,
+                          NULL);
+  if (rc != SQLITE_OK) {
+    g_set_error(error,
+                PHILATELIST_DB_ERROR,
+                PHILATELIST_DB_ERROR_QUERY_FAILED,
+                "failed to prepare sqlite collection id lookup");
+    return FALSE;
+  }
+
+  sqlite3_bind_int64(stmt, 1, collection_id);
+  rc = sqlite3_step(stmt);
+  if (rc == SQLITE_ROW) {
+    *collection = collection_new(sqlite3_column_int64(stmt, 0),
+                                 (const gchar *) sqlite3_column_text(stmt, 1),
+                                 (const gchar *) sqlite3_column_text(stmt, 2),
+                                 (const gchar *) sqlite3_column_text(stmt, 3),
+                                 sqlite3_column_int(stmt, 4) != 0);
+  } else if (rc != SQLITE_DONE) {
+    g_set_error(error,
+                PHILATELIST_DB_ERROR,
+                PHILATELIST_DB_ERROR_QUERY_FAILED,
+                "failed to fetch sqlite collection by id");
+    sqlite3_finalize(stmt);
+    return FALSE;
+  }
+
+  sqlite3_finalize(stmt);
+  return TRUE;
+}
+
+static gboolean
 mariadb_create_collection(PhilatelistDb *db,
                           const NormalizedCollectionInput *input,
                           gboolean is_public,
@@ -566,6 +611,115 @@ mariadb_get_collection_by_slug(PhilatelistDb *db,
   return TRUE;
 }
 
+static gboolean
+mariadb_get_collection_by_id(PhilatelistDb *db,
+                             gint64 collection_id,
+                             PhilatelistCollection **collection,
+                             GError **error)
+{
+  MYSQL_STMT *stmt = mysql_stmt_init(db->handle.mariadb);
+  MYSQL_BIND params[1];
+  MYSQL_BIND result[5];
+  my_ulonglong id_value = (my_ulonglong) collection_id;
+  my_ulonglong row_id = 0;
+  gchar slug[256];
+  gchar title[256];
+  gchar description[4097];
+  signed char public_flag = 0;
+  unsigned long slug_length = 0;
+  unsigned long title_length = 0;
+  unsigned long description_length = 0;
+  int fetch_rc = 0;
+
+  *collection = NULL;
+
+  if (stmt == NULL) {
+    g_set_error(error,
+                PHILATELIST_DB_ERROR,
+                PHILATELIST_DB_ERROR_QUERY_FAILED,
+                "failed to initialize mariadb collection id lookup");
+    return FALSE;
+  }
+
+  memset(params, 0, sizeof(params));
+  memset(result, 0, sizeof(result));
+  memset(slug, 0, sizeof(slug));
+  memset(title, 0, sizeof(title));
+  memset(description, 0, sizeof(description));
+
+  if (mysql_stmt_prepare(stmt,
+                         "SELECT id, slug, title, description, is_public FROM collections WHERE id = ? LIMIT 1",
+                         (unsigned long) strlen("SELECT id, slug, title, description, is_public FROM collections WHERE id = ? LIMIT 1")) != 0) {
+    g_set_error(error,
+                PHILATELIST_DB_ERROR,
+                PHILATELIST_DB_ERROR_QUERY_FAILED,
+                "failed to prepare mariadb collection id lookup: %s",
+                mysql_stmt_error(stmt));
+    mysql_stmt_close(stmt);
+    return FALSE;
+  }
+
+  params[0].buffer_type = MYSQL_TYPE_LONGLONG;
+  params[0].buffer = &id_value;
+  params[0].is_unsigned = 1;
+  if (mysql_stmt_bind_param(stmt, params) != 0 || mysql_stmt_execute(stmt) != 0) {
+    g_set_error(error,
+                PHILATELIST_DB_ERROR,
+                PHILATELIST_DB_ERROR_QUERY_FAILED,
+                "failed to execute mariadb collection id lookup: %s",
+                mysql_stmt_error(stmt));
+    mysql_stmt_close(stmt);
+    return FALSE;
+  }
+
+  result[0].buffer_type = MYSQL_TYPE_LONGLONG;
+  result[0].buffer = &row_id;
+  result[0].is_unsigned = 1;
+  result[1].buffer_type = MYSQL_TYPE_STRING;
+  result[1].buffer = slug;
+  result[1].buffer_length = sizeof(slug);
+  result[1].length = &slug_length;
+  result[2].buffer_type = MYSQL_TYPE_STRING;
+  result[2].buffer = title;
+  result[2].buffer_length = sizeof(title);
+  result[2].length = &title_length;
+  result[3].buffer_type = MYSQL_TYPE_STRING;
+  result[3].buffer = description;
+  result[3].buffer_length = sizeof(description);
+  result[3].length = &description_length;
+  result[4].buffer_type = MYSQL_TYPE_TINY;
+  result[4].buffer = &public_flag;
+
+  if (mysql_stmt_bind_result(stmt, result) != 0) {
+    g_set_error(error,
+                PHILATELIST_DB_ERROR,
+                PHILATELIST_DB_ERROR_QUERY_FAILED,
+                "failed to bind mariadb collection id result: %s",
+                mysql_stmt_error(stmt));
+    mysql_stmt_close(stmt);
+    return FALSE;
+  }
+
+  fetch_rc = mysql_stmt_fetch(stmt);
+  if (fetch_rc == 0 || fetch_rc == MYSQL_DATA_TRUNCATED) {
+    slug[MIN(slug_length, sizeof(slug) - 1)] = '\0';
+    title[MIN(title_length, sizeof(title) - 1)] = '\0';
+    description[MIN(description_length, sizeof(description) - 1)] = '\0';
+    *collection = collection_new((gint64) row_id, slug, title, description, public_flag != 0);
+  } else if (fetch_rc != MYSQL_NO_DATA) {
+    g_set_error(error,
+                PHILATELIST_DB_ERROR,
+                PHILATELIST_DB_ERROR_QUERY_FAILED,
+                "failed to fetch mariadb collection by id: %s",
+                mysql_stmt_error(stmt));
+    mysql_stmt_close(stmt);
+    return FALSE;
+  }
+
+  mysql_stmt_close(stmt);
+  return TRUE;
+}
+
 GQuark
 philatelist_collection_error_quark(void)
 {
@@ -730,5 +884,31 @@ philatelist_collection_get_by_slug(const PhilatelistConfig *config,
 
   philatelist_db_close(db);
   g_free(normalized_slug);
+  return ok;
+}
+
+gboolean
+philatelist_collection_get_by_id(const PhilatelistConfig *config,
+                                 gint64 collection_id,
+                                 PhilatelistCollection **collection,
+                                 GError **error)
+{
+  PhilatelistDb *db = philatelist_db_open(config, error);
+  gboolean ok = FALSE;
+
+  g_return_val_if_fail(collection != NULL, FALSE);
+  *collection = NULL;
+
+  if (db == NULL) {
+    return FALSE;
+  }
+
+  if (db->backend == PHILATELIST_DB_BACKEND_SQLITE) {
+    ok = sqlite_get_collection_by_id(db, collection_id, collection, error);
+  } else {
+    ok = mariadb_get_collection_by_id(db, collection_id, collection, error);
+  }
+
+  philatelist_db_close(db);
   return ok;
 }

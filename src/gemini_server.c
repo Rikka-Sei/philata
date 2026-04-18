@@ -3,7 +3,9 @@
 #include <gio/gio.h>
 
 #include "philatelist/collection.h"
+#include "philatelist/input.h"
 #include "philatelist/render.h"
+#include "philatelist/stamp.h"
 
 struct _PhilatelistGeminiServer {
   const PhilatelistConfig *config;
@@ -224,19 +226,53 @@ philatelist_gemini_dispatch_path(const PhilatelistConfig *config,
 
   if (g_str_has_prefix(path, "/collections/")) {
     PhilatelistCollection *collection = NULL;
+    GPtrArray *stamps = NULL;
     const gchar *slug = path + strlen("/collections/");
 
     if (config != NULL &&
         philatelist_collection_get_public_by_slug(config, slug, &collection, NULL) &&
         collection != NULL) {
+      stamps = philatelist_stamp_list_for_collection(config, collection->id, NULL);
       set_gemini_response(response,
                           20,
                           g_strdup("text/gemini; charset=utf-8"),
-                          philatelist_render_gemini_collection_detail(collection));
+                          philatelist_render_gemini_collection_detail_with_stamps(collection, stamps));
+      if (stamps != NULL) {
+        g_ptr_array_unref(stamps);
+      }
       philatelist_collection_free(collection);
     } else {
       set_gemini_response(response, 51, g_strdup("Not Found"), NULL);
     }
+    return TRUE;
+  }
+
+  if (g_str_has_prefix(path, "/stamps/")) {
+    guint64 stamp_id = 0;
+    PhilatelistStamp *stamp = NULL;
+    PhilatelistCollection *collection = NULL;
+    GError *error = NULL;
+
+    if (!philatelist_input_parse_uint64(path + strlen("/stamps/"), &stamp_id, &error) ||
+        config == NULL ||
+        !philatelist_stamp_get_public_by_id(config, (gint64) stamp_id, &stamp, &error) ||
+        stamp == NULL) {
+      g_clear_error(&error);
+      philatelist_stamp_free(stamp);
+      set_gemini_response(response, 51, g_strdup("Not Found"), NULL);
+      return TRUE;
+    }
+
+    if (!philatelist_collection_get_by_id(config, stamp->collection_id, &collection, &error)) {
+      g_clear_error(&error);
+    }
+
+    set_gemini_response(response,
+                        20,
+                        g_strdup("text/gemini; charset=utf-8"),
+                        philatelist_render_gemini_stamp_detail(collection, stamp));
+    philatelist_collection_free(collection);
+    philatelist_stamp_free(stamp);
     return TRUE;
   }
 

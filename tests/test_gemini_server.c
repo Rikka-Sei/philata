@@ -4,6 +4,7 @@
 #include "philatelist/collection.h"
 #include "philatelist/migrate.h"
 #include "philatelist/gemini_server.h"
+#include "philatelist/stamp.h"
 
 static void
 init_sqlite_config(PhilatelistConfig *config,
@@ -98,6 +99,10 @@ test_dispatches_real_collection_from_database(void)
   gchar *migration_dir = project_migrations_dir();
   PhilatelistConfig config;
   PhilatelistGeminiResponse response = { 0 };
+  PhilatelistGeminiResponse stamp_response = { 0 };
+  gint64 collection_id = 0;
+  gint64 stamp_id = 0;
+  gchar *stamp_path = NULL;
   GError *error = NULL;
 
   g_remove(db_path);
@@ -109,16 +114,32 @@ test_dispatches_real_collection_from_database(void)
                                               "China 1897",
                                               "First public collection",
                                               TRUE,
-                                              NULL,
+                                              &collection_id,
                                               &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_stamp_create(&config,
+                                         collection_id,
+                                         "Red Revenue",
+                                         "Classic overprint issue",
+                                         "/images/red-revenue.jpg",
+                                         &stamp_id,
+                                         &error));
   g_assert_no_error(error);
 
   g_assert_true(philatelist_gemini_dispatch_path(&config, "/collections/china-1897", &response));
   g_assert_cmpuint(response.status_code, ==, 20);
   g_assert_nonnull(g_strstr_len(response.body, -1, "China 1897"));
   g_assert_nonnull(g_strstr_len(response.body, -1, "First public collection"));
+  g_assert_nonnull(g_strstr_len(response.body, -1, "Red Revenue"));
+
+  stamp_path = g_strdup_printf("/stamps/%" G_GINT64_FORMAT, stamp_id);
+  g_assert_true(philatelist_gemini_dispatch_path(&config, stamp_path, &stamp_response));
+  g_assert_cmpuint(stamp_response.status_code, ==, 20);
+  g_assert_nonnull(g_strstr_len(stamp_response.body, -1, "Classic overprint issue"));
 
   philatelist_gemini_response_clear(&response);
+  philatelist_gemini_response_clear(&stamp_response);
+  g_free(stamp_path);
   clear_inline_config(&config);
   g_assert_cmpint(g_remove(db_path), ==, 0);
   g_free(db_path);

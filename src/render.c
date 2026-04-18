@@ -164,6 +164,42 @@ build_collection_list_value(const GPtrArray *collections)
   return list;
 }
 
+static PhilatelistTemplateValue *
+build_stamp_value(const PhilatelistStamp *stamp)
+{
+  PhilatelistTemplateValue *value = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(value, "id",
+                                             philatelist_template_value_new_int64(stamp != NULL ? stamp->id : 0));
+  philatelist_template_value_object_set_take(value, "collection_id",
+                                             philatelist_template_value_new_int64(stamp != NULL ? stamp->collection_id : 0));
+  philatelist_template_value_object_set_take(value, "title",
+                                             philatelist_template_value_new_string(stamp != NULL ? stamp->title : ""));
+  philatelist_template_value_object_set_take(value, "description",
+                                             philatelist_template_value_new_string(stamp != NULL ? stamp->description : ""));
+  philatelist_template_value_object_set_take(value, "image_path",
+                                             philatelist_template_value_new_string(stamp != NULL ? stamp->image_path : ""));
+
+  return value;
+}
+
+static PhilatelistTemplateValue *
+build_stamp_list_value(const GPtrArray *stamps)
+{
+  PhilatelistTemplateValue *list = philatelist_template_value_new_list();
+
+  if (stamps == NULL) {
+    return list;
+  }
+
+  for (guint i = 0; i < stamps->len; i++) {
+    philatelist_template_value_list_append_take(list,
+                                                build_stamp_value(g_ptr_array_index((GPtrArray *) stamps, i)));
+  }
+
+  return list;
+}
+
 static GPtrArray *
 build_sample_collections(void)
 {
@@ -305,11 +341,20 @@ philatelist_render_collection_listing_with_items(const GPtrArray *collections)
 gchar *
 philatelist_render_collection_detail(const PhilatelistCollection *collection)
 {
+  return philatelist_render_collection_detail_with_stamps(collection, NULL);
+}
+
+gchar *
+philatelist_render_collection_detail_with_stamps(const PhilatelistCollection *collection,
+                                                 const GPtrArray *stamps)
+{
   PhilatelistTemplateValue *context = build_base_context(collection != NULL ? collection->title : "Collection",
                                                          collection != NULL ? collection->title : "Collection",
                                                          collection != NULL ? collection->description : "");
   philatelist_template_value_object_set_take(context, "collection",
                                              build_collection_value(collection));
+  philatelist_template_value_object_set_take(context, "stamps",
+                                             build_stamp_list_value(stamps));
 
   return render_template_with_fallback("public/collection.html.tpl",
                                        context,
@@ -388,6 +433,45 @@ philatelist_render_admin_collection_form(const gchar *error_message,
 }
 
 gchar *
+philatelist_render_admin_stamp_form(const PhilatelistCollection *collection,
+                                    const gchar *error_message,
+                                    const gchar *title,
+                                    const gchar *description,
+                                    const gchar *image_path)
+{
+  PhilatelistTemplateValue *context = build_base_context("New Stamp",
+                                                         "新建邮票",
+                                                         "为收藏创建邮票。");
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+  PhilatelistTemplateValue *form = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(page, "title",
+                                             philatelist_template_value_new_string("New Stamp"));
+  philatelist_template_value_object_set_take(page, "heading",
+                                             philatelist_template_value_new_string("新建邮票"));
+  philatelist_template_value_object_set_take(page, "summary",
+                                             philatelist_template_value_new_string("为收藏创建邮票。"));
+  philatelist_template_value_object_set_take(page, "error_message",
+                                             philatelist_template_value_new_string(error_message != NULL ? error_message : ""));
+  philatelist_template_value_object_set_take(form, "title",
+                                             philatelist_template_value_new_string(title != NULL ? title : ""));
+  philatelist_template_value_object_set_take(form, "description",
+                                             philatelist_template_value_new_string(description != NULL ? description : ""));
+  philatelist_template_value_object_set_take(form, "image_path",
+                                             philatelist_template_value_new_string(image_path != NULL ? image_path : ""));
+  philatelist_template_value_object_set_take(page, "form", form);
+  philatelist_template_value_object_set_take(context, "page", page);
+  philatelist_template_value_object_set_take(context, "collection",
+                                             build_collection_value(collection));
+
+  return render_template_with_fallback("admin/stamp_form.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><form action=\"/admin/stamps\" method=\"post\"></form></body></html>");
+}
+
+gchar *
 philatelist_render_gemini_homepage(void)
 {
   GPtrArray *collections = build_sample_collections();
@@ -437,17 +521,64 @@ philatelist_render_gemini_collection_listing_with_items(const GPtrArray *collect
 gchar *
 philatelist_render_gemini_collection_detail(const PhilatelistCollection *collection)
 {
+  return philatelist_render_gemini_collection_detail_with_stamps(collection, NULL);
+}
+
+gchar *
+philatelist_render_gemini_collection_detail_with_stamps(const PhilatelistCollection *collection,
+                                                        const GPtrArray *stamps)
+{
   PhilatelistTemplateValue *context = build_base_context(collection != NULL ? collection->title : "Collection",
                                                          collection != NULL ? collection->title : "Collection",
                                                          collection != NULL ? collection->description : "");
   philatelist_template_value_object_set_take(context, "collection",
                                              build_collection_value(collection));
+  philatelist_template_value_object_set_take(context, "stamps",
+                                             build_stamp_list_value(stamps));
 
   return render_template_with_fallback("public/collection.gmi.tpl",
                                        context,
                                        NULL,
                                        PHILATELIST_TEMPLATE_ESCAPE_GEMTEXT,
                                        "# Collection\n");
+}
+
+gchar *
+philatelist_render_stamp_detail(const PhilatelistCollection *collection,
+                                const PhilatelistStamp *stamp)
+{
+  PhilatelistTemplateValue *context = build_base_context(stamp != NULL ? stamp->title : "Stamp",
+                                                         stamp != NULL ? stamp->title : "Stamp",
+                                                         stamp != NULL ? stamp->description : "");
+  philatelist_template_value_object_set_take(context, "collection",
+                                             build_collection_value(collection));
+  philatelist_template_value_object_set_take(context, "stamp",
+                                             build_stamp_value(stamp));
+
+  return render_template_with_fallback("public/stamp.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>Stamp</h1></body></html>");
+}
+
+gchar *
+philatelist_render_gemini_stamp_detail(const PhilatelistCollection *collection,
+                                       const PhilatelistStamp *stamp)
+{
+  PhilatelistTemplateValue *context = build_base_context(stamp != NULL ? stamp->title : "Stamp",
+                                                         stamp != NULL ? stamp->title : "Stamp",
+                                                         stamp != NULL ? stamp->description : "");
+  philatelist_template_value_object_set_take(context, "collection",
+                                             build_collection_value(collection));
+  philatelist_template_value_object_set_take(context, "stamp",
+                                             build_stamp_value(stamp));
+
+  return render_template_with_fallback("public/stamp.gmi.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_GEMTEXT,
+                                       "# Stamp\n");
 }
 
 gchar *

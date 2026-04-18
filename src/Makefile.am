@@ -7,6 +7,7 @@ BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/admin/collection_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/dashboard.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/login.html.tpl \
+	$(top_srcdir)/templates/builtin/admin/stamp_form.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/footer.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/header.html.tpl \
 	$(top_srcdir)/templates/builtin/public/collection.gmi.tpl \
@@ -15,6 +16,8 @@ BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/public/collections.html.tpl \
 	$(top_srcdir)/templates/builtin/public/home.gmi.tpl \
 	$(top_srcdir)/templates/builtin/public/home.html.tpl \
+	$(top_srcdir)/templates/builtin/public/stamp.gmi.tpl \
+	$(top_srcdir)/templates/builtin/public/stamp.html.tpl \
 	$(top_srcdir)/templates/builtin/public/stamps.gmi.tpl
 
 BUILT_SOURCES = templates_builtin.c
@@ -42,6 +45,7 @@ libphilatelist_la_SOURCES = \
 	render.c \
 	routes.c \
 	session.c \
+	stamp.c \
 	template.c \
 	templates_builtin.c
 
@@ -57,6 +61,7 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/render.h \
 	$(top_srcdir)/include/philatelist/routes.h \
 	$(top_srcdir)/include/philatelist/session.h \
+	$(top_srcdir)/include/philatelist/stamp.h \
 	$(top_srcdir)/include/philatelist/template.h \
 	$(top_srcdir)/src/templates_builtin.h
 

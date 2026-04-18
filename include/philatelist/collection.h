@@ -53,6 +53,11 @@ gboolean philatelist_collection_get_by_slug(const PhilatelistConfig *config,
                                             PhilatelistCollection **collection,
                                             GError **error);
 
+gboolean philatelist_collection_get_by_id(const PhilatelistConfig *config,
+                                          gint64 collection_id,
+                                          PhilatelistCollection **collection,
+                                          GError **error);
+
 G_END_DECLS
 
 #endif

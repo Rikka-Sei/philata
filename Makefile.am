@@ -3,6 +3,7 @@ ACLOCAL_AMFLAGS = -I m4
 EXTRA_DIST = \
 	templates/builtin/admin/collection_form.html.tpl \
 	templates/builtin/admin/dashboard.html.tpl \
+	templates/builtin/admin/stamp_form.html.tpl \
 	tools/embed-templates.sh \
 	templates/builtin/admin/login.html.tpl \
 	templates/builtin/partials/footer.html.tpl \
@@ -13,6 +14,8 @@ EXTRA_DIST = \
 	templates/builtin/public/collections.html.tpl \
 	templates/builtin/public/home.gmi.tpl \
 	templates/builtin/public/home.html.tpl \
+	templates/builtin/public/stamp.gmi.tpl \
+	templates/builtin/public/stamp.html.tpl \
 	templates/builtin/public/stamps.gmi.tpl
 
 SUBDIRS = src tests
