@@ -342,7 +342,8 @@ philatelist_auth_set_admin_password(const PhilatelistConfig *config,
   g_free(normalized_username);
   g_free(password_hash);
 
-  if (changed < 0) {
+  /* 这里我们只关心“是否执行成功”，更新 0 行表示用户不存在，不算数据库错误。 */
+  if (!philatelist_orm_non_select_succeeded(changed)) {
     return FALSE;
   }
 
@@ -394,7 +395,8 @@ philatelist_auth_delete_admin(const PhilatelistConfig *config,
   philatelist_orm_close(orm);
   g_free(normalized_username);
 
-  if (changed < 0) {
+  /* 删除 0 行同样是合法结果，只有 provider 明确报错才视为失败。 */
+  if (!philatelist_orm_non_select_succeeded(changed)) {
     return FALSE;
   }
 

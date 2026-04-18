@@ -1,5 +1,7 @@
 #include "philatelist/orm.h"
 
+#include <libgda/sql-parser/gda-sql-parser.h>
+
 struct _PhilatelistOrm {
   GdaConnection *connection;
   gchar *provider_name;
@@ -198,6 +200,53 @@ philatelist_orm_statement_execute_non_select(PhilatelistOrm *orm,
   g_return_val_if_fail(stmt != NULL, -1);
 
   return gda_connection_statement_execute_non_select(orm->connection, stmt, params, NULL, error);
+}
+
+gboolean
+philatelist_orm_non_select_succeeded(gint changed_rows)
+{
+  /* libgda 用 -2 表示“执行成功，但后端没有返回受影响行数”。
+   * 对迁移 DDL 这类语句来说，这也是成功，只有 -1 才是失败。 */
+  return changed_rows != -1;
+}
+
+gboolean
+philatelist_orm_execute_batch_sql(PhilatelistOrm *orm,
+                                  const gchar *sql,
+                                  GError **error)
+{
+  GdaSqlParser *parser = NULL;
+  GdaBatch *batch = NULL;
+  const GSList *statements = NULL;
+
+  g_return_val_if_fail(orm != NULL, FALSE);
+  g_return_val_if_fail(sql != NULL, FALSE);
+
+  /* 迁移脚本这类 trusted SQL 需要批量执行，这里统一由 ORM 层处理。 */
+  parser = gda_connection_create_parser(orm->connection);
+  if (parser == NULL) {
+    parser = gda_sql_parser_new();
+  }
+
+  batch = gda_sql_parser_parse_string_as_batch(parser, sql, NULL, error);
+  g_object_unref(parser);
+  if (batch == NULL) {
+    return FALSE;
+  }
+
+  statements = gda_batch_get_statements(batch);
+  for (const GSList *node = statements; node != NULL; node = node->next) {
+    GdaStatement *stmt = node->data;
+
+    if (!philatelist_orm_non_select_succeeded(
+          philatelist_orm_statement_execute_non_select(orm, stmt, NULL, error))) {
+      g_object_unref(batch);
+      return FALSE;
+    }
+  }
+
+  g_object_unref(batch);
+  return TRUE;
 }
 
 gboolean

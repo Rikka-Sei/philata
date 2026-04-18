@@ -341,7 +341,8 @@ philatelist_tag_attach_to_stamp(const PhilatelistConfig *config,
     if (stmt != NULL &&
         gda_set_set_holder_value(params, error, "category", normalized.category, NULL) &&
         gda_set_set_holder_value(params, error, "value", normalized.value, NULL) &&
-        philatelist_orm_statement_execute_non_select(orm, stmt, params, error) >= 0 &&
+        philatelist_orm_non_select_succeeded(
+          philatelist_orm_statement_execute_non_select(orm, stmt, params, error)) &&
         find_tag_id(orm, normalized.category, normalized.value, &resolved_tag_id, error)) {
       ok = TRUE;
     }

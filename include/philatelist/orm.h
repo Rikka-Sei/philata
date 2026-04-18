@@ -54,6 +54,17 @@ gint philatelist_orm_statement_execute_non_select(PhilatelistOrm *orm,
                                                   GdaSet *params,
                                                   GError **error);
 
+/* libgda 对非查询语句会返回三类结果：
+ * >= 0 表示有明确的受影响行数；
+ * -2 表示执行成功，但 provider 不返回受影响行数；
+ * -1 才表示执行失败。
+ * 这个 helper 用来把这层语义收口，避免各模块自己猜返回值。 */
+gboolean philatelist_orm_non_select_succeeded(gint changed_rows);
+
+gboolean philatelist_orm_execute_batch_sql(PhilatelistOrm *orm,
+                                           const gchar *sql,
+                                           GError **error);
+
 gboolean philatelist_orm_begin(PhilatelistOrm *orm,
                                GError **error);
 

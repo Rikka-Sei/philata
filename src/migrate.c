@@ -1,300 +1,159 @@
 #include "philatelist/migrate.h"
 
-#include "db_internal.h"
+#include "philatelist/orm.h"
 
 #include <errno.h>
 
 static gboolean
-sqlite_exec(sqlite3 *db,
+execute_sql(PhilatelistOrm *orm,
             const gchar *sql,
             GError **error)
 {
-  char *errmsg = NULL;
-
-  if (sqlite3_exec(db, sql, NULL, NULL, &errmsg) != SQLITE_OK) {
-    g_set_error(error,
-                PHILATELIST_MIGRATE_ERROR,
-                PHILATELIST_MIGRATE_ERROR_IO,
-                "sqlite migration execution failed: %s",
-                errmsg != NULL ? errmsg : "unknown error");
-    sqlite3_free(errmsg);
-    return FALSE;
-  }
-
-  return TRUE;
+  /* 迁移文件经常包含多条 DDL。
+   * 单次 non-select 命令在部分 provider 下只会执行第一条，所以这里统一走 batch。 */
+  return philatelist_orm_execute_batch_sql(orm, sql, error);
 }
 
 static gboolean
-mariadb_drain_results(MYSQL *db,
-                      GError **error)
-{
-  MYSQL_RES *result = mysql_store_result(db);
-  if (result != NULL) {
-    mysql_free_result(result);
-  }
-
-  while (mysql_more_results(db)) {
-    int rc = mysql_next_result(db);
-    if (rc > 0) {
-      g_set_error(error,
-                  PHILATELIST_MIGRATE_ERROR,
-                  PHILATELIST_MIGRATE_ERROR_IO,
-                  "mariadb result drain failed: %s",
-                  mysql_error(db));
-      return FALSE;
-    }
-
-    result = mysql_store_result(db);
-    if (result != NULL) {
-      mysql_free_result(result);
-    }
-  }
-
-  return TRUE;
-}
-
-static gboolean
-mariadb_exec(MYSQL *db,
-             const gchar *sql,
-             GError **error)
-{
-  if (mysql_real_query(db, sql, (unsigned long) strlen(sql)) != 0) {
-    g_set_error(error,
-                PHILATELIST_MIGRATE_ERROR,
-                PHILATELIST_MIGRATE_ERROR_IO,
-                "mariadb migration execution failed: %s",
-                mysql_error(db));
-    return FALSE;
-  }
-
-  return mariadb_drain_results(db, error);
-}
-
-static gboolean
-execute_sql(PhilatelistDb *db,
-            const gchar *sql,
-            GError **error)
-{
-  switch (db->backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE:
-      return sqlite_exec(db->handle.sqlite, sql, error);
-    case PHILATELIST_DB_BACKEND_MARIADB:
-      return mariadb_exec(db->handle.mariadb, sql, error);
-    default:
-      return FALSE;
-  }
-}
-
-static gboolean
-begin_transaction(PhilatelistDb *db,
+begin_transaction(PhilatelistOrm *orm,
                   GError **error)
 {
-  switch (db->backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE:
-      return execute_sql(db, "BEGIN IMMEDIATE;", error);
-    case PHILATELIST_DB_BACKEND_MARIADB:
-      return execute_sql(db, "START TRANSACTION;", error);
-    default:
-      return FALSE;
-  }
+  return philatelist_orm_begin(orm, error);
 }
 
 static gboolean
-commit_transaction(PhilatelistDb *db,
+commit_transaction(PhilatelistOrm *orm,
                    GError **error)
 {
-  return execute_sql(db, "COMMIT;", error);
+  return philatelist_orm_commit(orm, error);
 }
 
 static void
-rollback_transaction(PhilatelistDb *db)
+rollback_transaction(PhilatelistOrm *orm)
 {
-  GError *ignored = NULL;
-
-  execute_sql(db, "ROLLBACK;", &ignored);
-  g_clear_error(&ignored);
+  philatelist_orm_rollback(orm);
 }
 
 static gboolean
-migration_table_exists(PhilatelistDb *db,
+migration_table_exists(PhilatelistOrm *orm,
+                       PhilatelistDbBackend backend,
                        gboolean *exists,
                        GError **error)
 {
+  GdaDataModel *model = NULL;
+  const gchar *sql = NULL;
+
   g_return_val_if_fail(exists != NULL, FALSE);
 
   *exists = FALSE;
 
-  switch (db->backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE: {
-      sqlite3_stmt *stmt = NULL;
-
-      if (sqlite3_prepare_v2(db->handle.sqlite,
-                             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations' LIMIT 1",
-                             -1,
-                             &stmt,
-                             NULL) != SQLITE_OK) {
-        g_set_error(error,
-                    PHILATELIST_MIGRATE_ERROR,
-                    PHILATELIST_MIGRATE_ERROR_IO,
-                    "failed to inspect sqlite schema_migrations");
-        return FALSE;
-      }
-
-      *exists = sqlite3_step(stmt) == SQLITE_ROW;
-      sqlite3_finalize(stmt);
-      return TRUE;
-    }
-
-    case PHILATELIST_DB_BACKEND_MARIADB: {
-      MYSQL_RES *result = NULL;
-
-      if (mysql_real_query(db->handle.mariadb,
-                           "SELECT 1 FROM information_schema.tables "
-                           "WHERE table_schema = DATABASE() AND table_name = 'schema_migrations' LIMIT 1",
-                           (unsigned long) strlen(
-                             "SELECT 1 FROM information_schema.tables "
-                             "WHERE table_schema = DATABASE() AND table_name = 'schema_migrations' LIMIT 1")) != 0) {
-        g_set_error(error,
-                    PHILATELIST_MIGRATE_ERROR,
-                    PHILATELIST_MIGRATE_ERROR_IO,
-                    "failed to inspect mariadb schema_migrations: %s",
-                    mysql_error(db->handle.mariadb));
-        return FALSE;
-      }
-
-      result = mysql_store_result(db->handle.mariadb);
-      *exists = result != NULL && mysql_num_rows(result) > 0;
-      if (result != NULL) {
-        mysql_free_result(result);
-      }
-      return mariadb_drain_results(db->handle.mariadb, error);
-    }
-
+  switch (backend) {
+    case PHILATELIST_DB_BACKEND_SQLITE:
+      sql = "SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations' LIMIT 1";
+      break;
+    case PHILATELIST_DB_BACKEND_MARIADB:
+      sql = "SELECT 1 FROM information_schema.tables "
+            "WHERE table_schema = DATABASE() AND table_name = 'schema_migrations' LIMIT 1";
+      break;
     default:
       return FALSE;
   }
+
+  model = philatelist_orm_execute_select(orm, sql, error);
+  if (model == NULL) {
+    return FALSE;
+  }
+
+  *exists = gda_data_model_get_n_rows(model) > 0;
+  g_object_unref(model);
+  return TRUE;
 }
 
 static gboolean
-migration_is_applied(PhilatelistDb *db,
+migration_is_applied(PhilatelistOrm *orm,
                      guint version,
                      gboolean *applied,
                      GError **error)
 {
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  GdaDataModel *model = NULL;
+
   g_return_val_if_fail(applied != NULL, FALSE);
 
   *applied = FALSE;
 
-  switch (db->backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE: {
-      sqlite3_stmt *stmt = NULL;
-
-      if (sqlite3_prepare_v2(db->handle.sqlite,
-                             "SELECT 1 FROM schema_migrations WHERE version = ? LIMIT 1",
-                             -1,
-                             &stmt,
-                             NULL) != SQLITE_OK) {
-        g_set_error(error,
-                    PHILATELIST_MIGRATE_ERROR,
-                    PHILATELIST_MIGRATE_ERROR_IO,
-                    "failed to prepare sqlite migration lookup");
-        return FALSE;
-      }
-
-      sqlite3_bind_int(stmt, 1, (int) version);
-      *applied = sqlite3_step(stmt) == SQLITE_ROW;
-      sqlite3_finalize(stmt);
-      return TRUE;
-    }
-
-    case PHILATELIST_DB_BACKEND_MARIADB: {
-      gchar *sql = g_strdup_printf("SELECT 1 FROM schema_migrations WHERE version = %u LIMIT 1", version);
-      MYSQL_RES *result = NULL;
-
-      if (mysql_real_query(db->handle.mariadb, sql, (unsigned long) strlen(sql)) != 0) {
-        g_set_error(error,
-                    PHILATELIST_MIGRATE_ERROR,
-                    PHILATELIST_MIGRATE_ERROR_IO,
-                    "failed to query mariadb migration state: %s",
-                    mysql_error(db->handle.mariadb));
-        g_free(sql);
-        return FALSE;
-      }
-
-      result = mysql_store_result(db->handle.mariadb);
-      *applied = result != NULL && mysql_num_rows(result) > 0;
-      if (result != NULL) {
-        mysql_free_result(result);
-      }
-      g_free(sql);
-      return mariadb_drain_results(db->handle.mariadb, error);
-    }
-
-    default:
-      return FALSE;
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "SELECT 1 FROM schema_migrations WHERE version = ##version::gint LIMIT 1",
+                                         &params,
+                                         error);
+  if (stmt == NULL) {
+    return FALSE;
   }
+
+  if (!gda_set_set_holder_value(params, error, "version", (gint) version, NULL)) {
+    g_object_unref(params);
+    g_object_unref(stmt);
+    return FALSE;
+  }
+
+  model = philatelist_orm_statement_execute_select(orm, stmt, params, error);
+  g_object_unref(params);
+  g_object_unref(stmt);
+  if (model == NULL) {
+    return FALSE;
+  }
+
+  *applied = gda_data_model_get_n_rows(model) > 0;
+  g_object_unref(model);
+  return TRUE;
 }
 
 static gboolean
-record_migration(PhilatelistDb *db,
+record_migration(PhilatelistOrm *orm,
                  const PhilatelistMigration *migration,
                  GError **error)
 {
-  switch (db->backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE: {
-      sqlite3_stmt *stmt = NULL;
-      gboolean ok = FALSE;
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  GDateTime *now = NULL;
+  gchar *applied_at = NULL;
 
-      if (sqlite3_prepare_v2(db->handle.sqlite,
-                             "INSERT INTO schema_migrations(version, name, applied_at) "
-                             "VALUES (?, ?, CURRENT_TIMESTAMP)",
-                             -1,
-                             &stmt,
-                             NULL) != SQLITE_OK) {
-        g_set_error(error,
-                    PHILATELIST_MIGRATE_ERROR,
-                    PHILATELIST_MIGRATE_ERROR_IO,
-                    "failed to prepare sqlite migration record insert");
-        return FALSE;
-      }
-
-      sqlite3_bind_int(stmt, 1, (int) migration->version);
-      sqlite3_bind_text(stmt, 2, migration->name, -1, SQLITE_TRANSIENT);
-      ok = sqlite3_step(stmt) == SQLITE_DONE;
-      if (!ok) {
-        g_set_error(error,
-                    PHILATELIST_MIGRATE_ERROR,
-                    PHILATELIST_MIGRATE_ERROR_IO,
-                    "failed to record sqlite migration");
-      }
-      sqlite3_finalize(stmt);
-      return ok;
-    }
-
-    case PHILATELIST_DB_BACKEND_MARIADB: {
-      gchar escaped_name[512];
-      gchar *sql = NULL;
-      unsigned long escaped_length = 0;
-      gboolean ok = FALSE;
-
-      escaped_length = mysql_real_escape_string(db->handle.mariadb,
-                                                escaped_name,
-                                                migration->name,
-                                                (unsigned long) strlen(migration->name));
-      sql = g_strdup_printf(
-        "INSERT INTO schema_migrations(version, name, applied_at) "
-        "VALUES (%u, '%.*s', CURRENT_TIMESTAMP)",
-        migration->version,
-        (int) escaped_length,
-        escaped_name);
-      ok = mariadb_exec(db->handle.mariadb, sql, error);
-      g_free(sql);
-      return ok;
-    }
-
-    default:
-      return FALSE;
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "INSERT INTO schema_migrations(version, name, applied_at) "
+                                         "VALUES (##version::gint, ##name::gchararray, ##applied_at::gchararray)",
+                                         &params,
+                                         error);
+  if (stmt == NULL) {
+    return FALSE;
   }
+
+  now = g_date_time_new_now_utc();
+  applied_at = g_date_time_format(now, "%Y-%m-%dT%H:%M:%SZ");
+  if (!gda_set_set_holder_value(params, error, "version", (gint) migration->version, NULL) ||
+      !gda_set_set_holder_value(params, error, "name", migration->name, NULL) ||
+      !gda_set_set_holder_value(params, error, "applied_at", applied_at, NULL)) {
+    g_date_time_unref(now);
+    g_free(applied_at);
+    g_object_unref(params);
+    g_object_unref(stmt);
+    return FALSE;
+  }
+
+  if (!philatelist_orm_non_select_succeeded(
+        philatelist_orm_statement_execute_non_select(orm, stmt, params, error))) {
+    g_date_time_unref(now);
+    g_free(applied_at);
+    g_object_unref(params);
+    g_object_unref(stmt);
+    return FALSE;
+  }
+
+  g_date_time_unref(now);
+  g_free(applied_at);
+  g_object_unref(params);
+  g_object_unref(stmt);
+  return TRUE;
 }
 
 static void
@@ -479,7 +338,7 @@ philatelist_migrate_apply_pending(const PhilatelistConfig *config,
                                   GError **error)
 {
   PhilatelistMigrationPlan *plan = NULL;
-  PhilatelistDb *db = NULL;
+  PhilatelistOrm *orm = NULL;
   gboolean table_exists = FALSE;
   guint count = 0;
 
@@ -489,20 +348,23 @@ philatelist_migrate_apply_pending(const PhilatelistConfig *config,
     *applied_count = 0;
   }
 
-  db = philatelist_db_open(config, error);
-  if (db == NULL) {
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
     return FALSE;
   }
 
   plan = philatelist_migrate_discover(config->migration_dir, config->db_backend, error);
   if (plan == NULL) {
-    philatelist_db_close(db);
+    philatelist_orm_close(orm);
     return FALSE;
   }
 
-  if (!migration_table_exists(db, &table_exists, error)) {
+  if (!migration_table_exists(orm, config->db_backend, &table_exists, error)) {
+    if (error != NULL && *error != NULL) {
+      g_printerr("migrate: failed to inspect migration table: %s\n", (*error)->message);
+    }
     philatelist_migration_plan_free(plan);
-    philatelist_db_close(db);
+    philatelist_orm_close(orm);
     return FALSE;
   }
 
@@ -510,10 +372,17 @@ philatelist_migrate_apply_pending(const PhilatelistConfig *config,
     const PhilatelistMigration *migration = philatelist_migration_plan_get(plan, i);
     gboolean applied = FALSE;
     gchar *sql = NULL;
+    gboolean began = FALSE;
+    gboolean executed = FALSE;
+    gboolean recorded = FALSE;
+    gboolean committed = FALSE;
 
-    if (table_exists && !migration_is_applied(db, migration->version, &applied, error)) {
+    if (table_exists && !migration_is_applied(orm, migration->version, &applied, error)) {
+      if (error != NULL && *error != NULL) {
+        g_printerr("migrate: failed to inspect version %u: %s\n", migration->version, (*error)->message);
+      }
       philatelist_migration_plan_free(plan);
-      philatelist_db_close(db);
+      philatelist_orm_close(orm);
       return FALSE;
     }
 
@@ -522,19 +391,44 @@ philatelist_migrate_apply_pending(const PhilatelistConfig *config,
     }
 
     if (!g_file_get_contents(migration->path, &sql, NULL, error)) {
+      if (error != NULL && *error != NULL) {
+        g_printerr("migrate: failed to read %s: %s\n", migration->path, (*error)->message);
+      }
       philatelist_migration_plan_free(plan);
-      philatelist_db_close(db);
+      philatelist_orm_close(orm);
       return FALSE;
     }
 
-    if (!begin_transaction(db, error) ||
-        !execute_sql(db, sql, error) ||
-        !record_migration(db, migration, error) ||
-        !commit_transaction(db, error)) {
-      rollback_transaction(db);
+    began = begin_transaction(orm, error);
+    if (began) {
+      executed = execute_sql(orm, sql, error);
+    }
+    if (executed) {
+      recorded = record_migration(orm, migration, error);
+    }
+    if (recorded) {
+      committed = commit_transaction(orm, error);
+    }
+
+    if (!began || !executed || !recorded || !committed) {
+      if (error != NULL && *error != NULL) {
+        g_printerr("migrate: failed applying %u_%s: %s\n",
+                   migration->version,
+                   migration->name,
+                   (*error)->message);
+      } else {
+        g_printerr("migrate: failed applying %u_%s: began=%d executed=%d recorded=%d committed=%d\n",
+                   migration->version,
+                   migration->name,
+                   began,
+                   executed,
+                   recorded,
+                   committed);
+      }
+      rollback_transaction(orm);
       g_free(sql);
       philatelist_migration_plan_free(plan);
-      philatelist_db_close(db);
+      philatelist_orm_close(orm);
       return FALSE;
     }
 
@@ -544,7 +438,7 @@ philatelist_migrate_apply_pending(const PhilatelistConfig *config,
   }
 
   philatelist_migration_plan_free(plan);
-  philatelist_db_close(db);
+  philatelist_orm_close(orm);
 
   if (applied_count != NULL) {
     *applied_count = count;

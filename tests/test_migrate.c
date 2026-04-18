@@ -146,7 +146,13 @@ test_apply_pending_migrations_auto_detects_and_skips_applied_versions(void)
   config.sqlite_path = g_strdup(db_path);
   config.migration_dir = g_strdup(root_dir);
 
-  g_assert_true(philatelist_migrate_apply_pending(&config, &applied_count, &error));
+  gboolean ok = philatelist_migrate_apply_pending(&config, &applied_count, &error);
+  if (!ok && error != NULL) {
+    g_printerr("migrate error: %s\n", error->message);
+  } else if (!ok) {
+    g_printerr("migrate error: no error object provided\n");
+  }
+  g_assert_true(ok);
   g_assert_no_error(error);
   g_assert_cmpuint(applied_count, ==, 2);
 
@@ -179,6 +185,7 @@ int
 main(int argc, char **argv)
 {
   g_test_init(&argc, &argv, NULL);
+  g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
 
   g_test_add_func("/migrate/discover/sqlite-orders-by-version", test_discovers_sqlite_migrations_in_numeric_order);
   g_test_add_func("/migrate/discover/selects-backend-specific-directory", test_selects_backend_specific_directory);

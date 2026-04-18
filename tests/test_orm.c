@@ -136,6 +136,16 @@ test_orm_describes_mysql_provider_name(void)
   clear_inline_config(&config);
 }
 
+static void
+test_orm_interprets_non_select_result_codes(void)
+{
+  /* -2 是 libgda 的“成功但无受影响行数”语义，ORM 层需要把它当成功。 */
+  g_assert_true(philatelist_orm_non_select_succeeded(3));
+  g_assert_true(philatelist_orm_non_select_succeeded(0));
+  g_assert_true(philatelist_orm_non_select_succeeded(-2));
+  g_assert_false(philatelist_orm_non_select_succeeded(-1));
+}
+
 int
 main(int argc, char **argv)
 {
@@ -145,6 +155,7 @@ main(int argc, char **argv)
   g_test_add_func("/orm/open/sqlite-provider", test_orm_opens_sqlite_provider);
   g_test_add_func("/orm/execute/sqlite-statement-with-results", test_orm_executes_sqlite_statement_with_results);
   g_test_add_func("/orm/provider/mysql-provider-name", test_orm_describes_mysql_provider_name);
+  g_test_add_func("/orm/execute/non-select-result-codes", test_orm_interprets_non_select_result_codes);
 
   return g_test_run();
 }
