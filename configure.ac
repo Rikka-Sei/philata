@@ -21,7 +21,6 @@ PKG_CHECK_MODULES([PHILATELIST_DEPS], [
   libmicrohttpd
   sqlite3
   libsodium
-  libmariadb
 ])
 
 AC_SUBST([PHILATELIST_DEPS_CFLAGS])

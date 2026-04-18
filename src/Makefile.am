@@ -42,9 +42,6 @@ libphilatelist_la_SOURCES = \
 	auth.c \
 	collection.c \
 	config.c \
-	db.c \
-	db_mariadb.c \
-	db_sqlite.c \
 	gemini_server.c \
 	http_server.c \
 	image_policy.c \
@@ -65,7 +62,6 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/auth.h \
 	$(top_srcdir)/include/philatelist/collection.h \
 	$(top_srcdir)/include/philatelist/config.h \
-	$(top_srcdir)/include/philatelist/db.h \
 	$(top_srcdir)/include/philatelist/gemini_server.h \
 	$(top_srcdir)/include/philatelist/http_server.h \
 	$(top_srcdir)/include/philatelist/image_policy.h \
@@ -99,3 +95,27 @@ philatelistd_SOURCES = main.c
 philatelistd_LDADD = \
 	libphilatelist.la \
 	$(PHILATELIST_DEPS_LIBS)
+
+# 生成 compile_commands.json 用于 LSP
+compile_commands.json:
+	@echo "正在生成 compile_commands.json..."
+	@echo "[" > $@
+	@first=true; \
+	for source in $(libphilatelist_la_SOURCES) $(philatelist_admin_SOURCES) $(philatelist_migrate_SOURCES) $(philatelistd_SOURCES); do \
+		if [ -f "$$source" ]; then \
+			if $$first; then \
+				first=false; \
+			else \
+				echo "," >> $@; \
+			fi; \
+			echo "  {" >> $@; \
+			echo "    \"directory\": \"$$(pwd)\"," >> $@; \
+			echo "    \"command\": \"$(CC) -c $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $$source\"," >> $@; \
+			echo "    \"file\": \"$$(pwd)/$$source\"" >> $@; \
+			echo -n "  }" >> $@; \
+		fi; \
+	done; \
+	echo "" >> $@; \
+	echo "]" >> $@
+
+.PHONY: compile_commands.json

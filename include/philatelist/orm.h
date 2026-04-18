@@ -22,6 +22,11 @@ typedef enum {
 
 GQuark philatelist_orm_error_quark(void);
 
+gboolean philatelist_orm_validate_config(const PhilatelistConfig *config,
+                                         GError **error);
+
+gchar *philatelist_orm_describe_target(const PhilatelistConfig *config);
+
 const gchar *philatelist_orm_provider_name_for_backend(PhilatelistDbBackend backend);
 
 PhilatelistOrm *philatelist_orm_open(const PhilatelistConfig *config,

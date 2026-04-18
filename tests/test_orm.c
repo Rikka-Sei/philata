@@ -57,6 +57,34 @@ project_migrations_dir(void)
 }
 
 static void
+test_orm_rejects_missing_sqlite_path(void)
+{
+  PhilatelistConfig config = { 0 };
+  GError *error = NULL;
+
+  config.db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+
+  g_assert_false(philatelist_orm_validate_config(&config, &error));
+  g_assert_error(error, PHILATELIST_ORM_ERROR, PHILATELIST_ORM_ERROR_INVALID_CONFIG);
+  g_clear_error(&error);
+}
+
+static void
+test_orm_describes_mariadb_target(void)
+{
+  PhilatelistConfig config;
+  gchar *description = NULL;
+
+  init_mariadb_config(&config);
+  description = philatelist_orm_describe_target(&config);
+
+  g_assert_cmpstr(description, ==, "mysql://collector@127.0.0.1:3306/philatelist");
+
+  g_free(description);
+  clear_inline_config(&config);
+}
+
+static void
 test_orm_opens_sqlite_provider(void)
 {
   gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-orm.db", NULL);
@@ -152,6 +180,8 @@ main(int argc, char **argv)
   g_test_init(&argc, &argv, NULL);
   g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
 
+  g_test_add_func("/orm/validate/rejects-missing-sqlite-path", test_orm_rejects_missing_sqlite_path);
+  g_test_add_func("/orm/describe-target/mariadb", test_orm_describes_mariadb_target);
   g_test_add_func("/orm/open/sqlite-provider", test_orm_opens_sqlite_provider);
   g_test_add_func("/orm/execute/sqlite-statement-with-results", test_orm_executes_sqlite_statement_with_results);
   g_test_add_func("/orm/provider/mysql-provider-name", test_orm_describes_mysql_provider_name);

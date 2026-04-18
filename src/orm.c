@@ -7,6 +7,72 @@ struct _PhilatelistOrm {
   gchar *provider_name;
 };
 
+gboolean
+philatelist_orm_validate_config(const PhilatelistConfig *config,
+                                GError **error)
+{
+  if (config == NULL) {
+    g_set_error(error,
+                PHILATELIST_ORM_ERROR,
+                PHILATELIST_ORM_ERROR_INVALID_CONFIG,
+                "configuration is required");
+    return FALSE;
+  }
+
+  switch (config->db_backend) {
+    case PHILATELIST_DB_BACKEND_SQLITE:
+      if (config->sqlite_path == NULL || config->sqlite_path[0] == '\0') {
+        g_set_error(error,
+                    PHILATELIST_ORM_ERROR,
+                    PHILATELIST_ORM_ERROR_INVALID_CONFIG,
+                    "sqlite backend requires sqlite_path");
+        return FALSE;
+      }
+      return TRUE;
+
+    case PHILATELIST_DB_BACKEND_MARIADB:
+      if (config->mariadb_host == NULL || config->mariadb_host[0] == '\0' ||
+          config->mariadb_port == 0 ||
+          config->mariadb_database == NULL || config->mariadb_database[0] == '\0' ||
+          config->mariadb_user == NULL || config->mariadb_user[0] == '\0' ||
+          config->mariadb_password == NULL) {
+        g_set_error(error,
+                    PHILATELIST_ORM_ERROR,
+                    PHILATELIST_ORM_ERROR_INVALID_CONFIG,
+                    "mysql backend requires host, port, database, user and password");
+        return FALSE;
+      }
+      return TRUE;
+
+    default:
+      g_set_error(error,
+                  PHILATELIST_ORM_ERROR,
+                  PHILATELIST_ORM_ERROR_INVALID_CONFIG,
+                  "unsupported database backend");
+      return FALSE;
+  }
+}
+
+gchar *
+philatelist_orm_describe_target(const PhilatelistConfig *config)
+{
+  g_return_val_if_fail(config != NULL, g_strdup("unknown://"));
+
+  switch (config->db_backend) {
+    case PHILATELIST_DB_BACKEND_SQLITE:
+      return g_strdup_printf("sqlite://%s", config->sqlite_path != NULL ? config->sqlite_path : "");
+    case PHILATELIST_DB_BACKEND_MARIADB:
+      /* libgda 的 provider 名是 MySQL，这里统一用 mysql:// 表示实际连接目标。 */
+      return g_strdup_printf("mysql://%s@%s:%u/%s",
+                             config->mariadb_user != NULL ? config->mariadb_user : "",
+                             config->mariadb_host != NULL ? config->mariadb_host : "",
+                             config->mariadb_port,
+                             config->mariadb_database != NULL ? config->mariadb_database : "");
+    default:
+      return g_strdup("unknown://");
+  }
+}
+
 static gchar *
 build_connection_string(const PhilatelistConfig *config)
 {
@@ -79,11 +145,7 @@ philatelist_orm_open(const PhilatelistConfig *config,
   gchar *cnc_string = NULL;
   gchar *auth_string = NULL;
 
-  if (config == NULL) {
-    g_set_error(error,
-                PHILATELIST_ORM_ERROR,
-                PHILATELIST_ORM_ERROR_INVALID_CONFIG,
-                "configuration is required");
+  if (!philatelist_orm_validate_config(config, error)) {
     return NULL;
   }
 
