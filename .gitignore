@@ -1,6 +1,11 @@
 # AI Workflow
 .agents
 .claude
+.worktrees/
+docs/superpowers
 
 # needs
 docs/philatelist_collection_web_application_requirements_design_specification.md
+
+# .direnv
+.direnv
