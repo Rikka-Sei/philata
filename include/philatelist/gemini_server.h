@@ -30,6 +30,10 @@ gboolean philatelist_gemini_parse_request(const gchar *request_line,
                                           gchar **path,
                                           GError **error);
 
+gboolean philatelist_gemini_parse_search_query(const gchar *path,
+                                               gchar **query,
+                                               GError **error);
+
 gboolean philatelist_gemini_dispatch_path(const PhilatelistConfig *config,
                                           const gchar *path,
                                           PhilatelistGeminiResponse *response);

@@ -5,6 +5,7 @@
 
 #include "philatelist/collection.h"
 #include "philatelist/config.h"
+#include "philatelist/search.h"
 #include "philatelist/stamp.h"
 #include "philatelist/tag.h"
 
@@ -41,6 +42,7 @@ gchar *philatelist_render_admin_tag_form(const PhilatelistStamp *stamp,
 gchar *philatelist_render_tag_listing(const GPtrArray *tags);
 gchar *philatelist_render_tag_detail(const PhilatelistTag *tag,
                                      const GPtrArray *stamps);
+gchar *philatelist_render_search_results(const PhilatelistSearchResults *results);
 gchar *philatelist_render_gemini_homepage(void);
 gchar *philatelist_render_gemini_collection_listing(void);
 gchar *philatelist_render_gemini_collection_listing_with_items(const GPtrArray *collections);
@@ -54,6 +56,7 @@ gchar *philatelist_render_gemini_stamp_detail(const PhilatelistCollection *colle
 gchar *philatelist_render_gemini_tag_listing(const GPtrArray *tags);
 gchar *philatelist_render_gemini_tag_detail(const PhilatelistTag *tag,
                                             const GPtrArray *stamps);
+gchar *philatelist_render_gemini_search_results(const PhilatelistSearchResults *results);
 gchar *philatelist_render_gemini_stamp_listing(void);
 
 G_END_DECLS

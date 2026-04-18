@@ -18,6 +18,7 @@ check_PROGRAMS = \
 	test_migrate \
 	test_render \
 	test_routes \
+	test_search \
 	test_session \
 	test_stamp \
 	test_tag \
@@ -35,6 +36,7 @@ test_input_SOURCES = test_input.c
 test_migrate_SOURCES = test_migrate.c
 test_render_SOURCES = test_render.c
 test_routes_SOURCES = test_routes.c
+test_search_SOURCES = test_search.c
 test_session_SOURCES = test_session.c
 test_stamp_SOURCES = test_stamp.c
 test_tag_SOURCES = test_tag.c

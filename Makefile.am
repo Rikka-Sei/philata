@@ -21,6 +21,8 @@ EXTRA_DIST = \
 	templates/builtin/public/tag.html.tpl \
 	templates/builtin/public/tags.gmi.tpl \
 	templates/builtin/public/tags.html.tpl \
+	templates/builtin/public/search.gmi.tpl \
+	templates/builtin/public/search.html.tpl \
 	templates/builtin/public/stamps.gmi.tpl
 
 SUBDIRS = src tests

@@ -6,6 +6,7 @@
 #include "philatelist/migrate.h"
 #include "philatelist/http_server.h"
 #include "philatelist/stamp.h"
+#include "philatelist/tag.h"
 
 static void
 init_sqlite_config(PhilatelistConfig *config,
@@ -51,6 +52,7 @@ init_request(PhilatelistHttpRequest *request,
   request->path = path;
   request->form_fields = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
   request->cookies = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+  request->query_params = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 }
 
 static void
@@ -61,6 +63,9 @@ clear_request(PhilatelistHttpRequest *request)
   }
   if (request->cookies != NULL) {
     g_hash_table_unref(request->cookies);
+  }
+  if (request->query_params != NULL) {
+    g_hash_table_unref(request->query_params);
   }
 }
 
@@ -374,6 +379,56 @@ test_returns_not_found_for_unknown_paths(void)
   philatelist_http_response_clear(&response);
 }
 
+static void
+test_search_returns_public_matches(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-search.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest request = { 0 };
+  PhilatelistHttpResponse response = { 0 };
+  gint64 collection_id = 0;
+  gint64 stamp_id = 0;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "china-1897",
+                                              "China 1897",
+                                              "Public collection",
+                                              TRUE,
+                                              &collection_id,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_stamp_create(&config,
+                                         collection_id,
+                                         "Red Revenue",
+                                         "Classic overprint issue",
+                                         "",
+                                         &stamp_id,
+                                         &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_tag_attach_to_stamp(&config, stamp_id, "region", "china", NULL, &error));
+  g_assert_no_error(error);
+
+  init_request(&request, "GET", "/search");
+  g_hash_table_insert(request.query_params, g_strdup("q"), g_strdup("china"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &request, &response));
+  g_assert_cmpuint(response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(response.body, -1, "China 1897"));
+  g_assert_nonnull(g_strstr_len(response.body, -1, "Red Revenue"));
+
+  clear_request(&request);
+  philatelist_http_response_clear(&response);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -391,6 +446,8 @@ main(int argc, char **argv)
                   test_allows_admin_page_with_valid_session_cookie);
   g_test_add_func("/http/dispatch/admin-can-create-collection-and-stamp-and-public-pages-show-them",
                   test_admin_can_create_collection_and_stamp_and_public_pages_show_them);
+  g_test_add_func("/http/dispatch/search-returns-public-matches",
+                  test_search_returns_public_matches);
   g_test_add_func("/http/dispatch/returns-not-found-for-unknown-paths",
                   test_returns_not_found_for_unknown_paths);
 

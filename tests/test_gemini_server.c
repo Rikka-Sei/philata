@@ -154,6 +154,52 @@ test_dispatches_real_collection_from_database(void)
   g_free(migration_dir);
 }
 
+static void
+test_dispatches_search_results_from_database(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-gemini-search.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistGeminiResponse response = { 0 };
+  gint64 collection_id = 0;
+  gint64 stamp_id = 0;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "china-1897",
+                                              "China 1897",
+                                              "Public collection",
+                                              TRUE,
+                                              &collection_id,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_stamp_create(&config,
+                                         collection_id,
+                                         "Red Revenue",
+                                         "Classic overprint issue",
+                                         "",
+                                         &stamp_id,
+                                         &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_tag_attach_to_stamp(&config, stamp_id, "region", "china", NULL, &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_gemini_dispatch_path(&config, "/search/china", &response));
+  g_assert_cmpuint(response.status_code, ==, 20);
+  g_assert_nonnull(g_strstr_len(response.body, -1, "China 1897"));
+  g_assert_nonnull(g_strstr_len(response.body, -1, "Red Revenue"));
+
+  philatelist_gemini_response_clear(&response);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -164,6 +210,7 @@ main(int argc, char **argv)
   g_test_add_func("/gemini/dispatch/public-homepage", test_dispatches_public_homepage);
   g_test_add_func("/gemini/dispatch/unknown-path-as-not-found", test_dispatches_unknown_path_as_not_found);
   g_test_add_func("/gemini/dispatch/real-collection-from-database", test_dispatches_real_collection_from_database);
+  g_test_add_func("/gemini/dispatch/search-results-from-database", test_dispatches_search_results_from_database);
 
   return g_test_run();
 }

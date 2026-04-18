@@ -5,6 +5,7 @@
 #include "philatelist/collection.h"
 #include "philatelist/input.h"
 #include "philatelist/render.h"
+#include "philatelist/search.h"
 #include "philatelist/stamp.h"
 #include "philatelist/tag.h"
 
@@ -194,6 +195,26 @@ philatelist_gemini_parse_request(const gchar *request_line,
 }
 
 gboolean
+philatelist_gemini_parse_search_query(const gchar *path,
+                                      gchar **query,
+                                      GError **error)
+{
+  g_return_val_if_fail(query != NULL, FALSE);
+  *query = NULL;
+
+  if (path == NULL || !g_str_has_prefix(path, "/search/") || strlen(path) <= strlen("/search/")) {
+    g_set_error(error,
+                PHILATELIST_GEMINI_ERROR,
+                PHILATELIST_GEMINI_ERROR_INVALID_URI,
+                "invalid gemini search path");
+    return FALSE;
+  }
+
+  *query = g_uri_unescape_string(path + strlen("/search/"), NULL);
+  return *query != NULL;
+}
+
+gboolean
 philatelist_gemini_dispatch_path(const PhilatelistConfig *config,
                                  const gchar *path,
                                  PhilatelistGeminiResponse *response)
@@ -236,6 +257,29 @@ philatelist_gemini_dispatch_path(const PhilatelistConfig *config,
     if (tags != NULL) {
       g_ptr_array_unref(tags);
     }
+    return TRUE;
+  }
+
+  if (g_str_has_prefix(path, "/search/")) {
+    gchar *query = NULL;
+    PhilatelistSearchResults *results = NULL;
+    GError *error = NULL;
+
+    if (config != NULL &&
+        philatelist_gemini_parse_search_query(path, &query, &error) &&
+        philatelist_search_public(config, query, &results, &error) &&
+        results != NULL) {
+      set_gemini_response(response,
+                          20,
+                          g_strdup("text/gemini; charset=utf-8"),
+                          philatelist_render_gemini_search_results(results));
+      philatelist_search_results_free(results);
+    } else {
+      g_clear_error(&error);
+      set_gemini_response(response, 59, g_strdup("Bad Request"), NULL);
+    }
+
+    g_free(query);
     return TRUE;
   }
 

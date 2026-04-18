@@ -16,7 +16,9 @@ philatelist_route_is_public_http_path(const gchar *path)
     return FALSE;
   }
 
-  if (g_strcmp0(path, "/") == 0 || g_strcmp0(path, "/collections") == 0) {
+  if (g_strcmp0(path, "/") == 0 ||
+      g_strcmp0(path, "/collections") == 0 ||
+      g_strcmp0(path, "/search") == 0) {
     return TRUE;
   }
 
@@ -34,6 +36,10 @@ philatelist_route_is_public_http_path(const gchar *path)
 
   if (g_str_has_prefix(path, "/tags/")) {
     return path_has_non_empty_suffix(path, "/tags/");
+  }
+
+  if (g_str_has_prefix(path, "/search/")) {
+    return path_has_non_empty_suffix(path, "/search/");
   }
 
   return FALSE;

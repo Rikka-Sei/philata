@@ -23,6 +23,8 @@ BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/public/tag.html.tpl \
 	$(top_srcdir)/templates/builtin/public/tags.gmi.tpl \
 	$(top_srcdir)/templates/builtin/public/tags.html.tpl \
+	$(top_srcdir)/templates/builtin/public/search.gmi.tpl \
+	$(top_srcdir)/templates/builtin/public/search.html.tpl \
 	$(top_srcdir)/templates/builtin/public/stamps.gmi.tpl
 
 BUILT_SOURCES = templates_builtin.c
@@ -49,6 +51,7 @@ libphilatelist_la_SOURCES = \
 	migrate.c \
 	render.c \
 	routes.c \
+	search.c \
 	session.c \
 	stamp.c \
 	tag.c \
@@ -66,6 +69,7 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/migrate.h \
 	$(top_srcdir)/include/philatelist/render.h \
 	$(top_srcdir)/include/philatelist/routes.h \
+	$(top_srcdir)/include/philatelist/search.h \
 	$(top_srcdir)/include/philatelist/session.h \
 	$(top_srcdir)/include/philatelist/stamp.h \
 	$(top_srcdir)/include/philatelist/tag.h \

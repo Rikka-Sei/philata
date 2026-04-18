@@ -719,6 +719,52 @@ philatelist_render_gemini_tag_detail(const PhilatelistTag *tag,
 }
 
 gchar *
+philatelist_render_search_results(const PhilatelistSearchResults *results)
+{
+  PhilatelistTemplateValue *context = build_base_context("Search",
+                                                         "搜索结果",
+                                                         "搜索结果。");
+  PhilatelistTemplateValue *search = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(search, "query",
+                                             philatelist_template_value_new_string(results != NULL ? results->query : ""));
+  philatelist_template_value_object_set_take(context, "search", search);
+  philatelist_template_value_object_set_take(context, "collections",
+                                             build_collection_list_value(results != NULL ? results->collections : NULL));
+  philatelist_template_value_object_set_take(context, "stamps",
+                                             build_stamp_list_value(results != NULL ? results->stamps : NULL));
+
+  return render_template_with_fallback("public/search.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>Search</h1></body></html>");
+}
+
+gchar *
+philatelist_render_gemini_search_results(const PhilatelistSearchResults *results)
+{
+  PhilatelistTemplateValue *context = build_base_context("Search",
+                                                         "Search",
+                                                         "Search results");
+  PhilatelistTemplateValue *search = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(search, "query",
+                                             philatelist_template_value_new_string(results != NULL ? results->query : ""));
+  philatelist_template_value_object_set_take(context, "search", search);
+  philatelist_template_value_object_set_take(context, "collections",
+                                             build_collection_list_value(results != NULL ? results->collections : NULL));
+  philatelist_template_value_object_set_take(context, "stamps",
+                                             build_stamp_list_value(results != NULL ? results->stamps : NULL));
+
+  return render_template_with_fallback("public/search.gmi.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_GEMTEXT,
+                                       "# Search\n");
+}
+
+gchar *
 philatelist_render_gemini_stamp_listing(void)
 {
   PhilatelistTemplateValue *context = build_base_context("Stamps",

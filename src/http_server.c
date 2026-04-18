@@ -6,12 +6,14 @@
 #include "philatelist/collection.h"
 #include "philatelist/input.h"
 #include "philatelist/render.h"
+#include "philatelist/search.h"
 #include "philatelist/session.h"
 #include "philatelist/stamp.h"
 #include "philatelist/tag.h"
 
 typedef struct {
   GHashTable *form_fields;
+  GHashTable *query_params;
   struct MHD_PostProcessor *post_processor;
 } HttpConnectionState;
 
@@ -29,6 +31,9 @@ connection_state_free(HttpConnectionState *state)
 
   if (state->form_fields != NULL) {
     g_hash_table_unref(state->form_fields);
+  }
+  if (state->query_params != NULL) {
+    g_hash_table_unref(state->query_params);
   }
 
   if (state->post_processor != NULL) {
@@ -110,6 +115,24 @@ collect_post_field(void *cls,
 }
 
 static enum MHD_Result
+collect_query_param(void *cls,
+                    enum MHD_ValueKind kind,
+                    const char *key,
+                    const char *value)
+{
+  HttpConnectionState *state = cls;
+
+  (void) kind;
+
+  if (key == NULL || value == NULL) {
+    return MHD_YES;
+  }
+
+  g_hash_table_replace(state->query_params, g_strdup(key), g_strdup(value));
+  return MHD_YES;
+}
+
+static enum MHD_Result
 handle_http_request(void *cls,
                     struct MHD_Connection *connection,
                     const char *url,
@@ -135,6 +158,8 @@ handle_http_request(void *cls,
   if (state == NULL) {
     state = g_new0(HttpConnectionState, 1);
     state->form_fields = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    state->query_params = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    MHD_get_connection_values(connection, MHD_GET_ARGUMENT_KIND, &collect_query_param, state);
     if (g_strcmp0(method, "POST") == 0) {
       state->post_processor = MHD_create_post_processor(connection,
                                                         64 * 1024,
@@ -157,6 +182,7 @@ handle_http_request(void *cls,
   request.path = url;
   request.form_fields = state->form_fields;
   request.cookies = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+  request.query_params = state->query_params;
 
   cookie_value = MHD_lookup_connection_value(connection, MHD_COOKIE_KIND, "philatelist_session");
   if (cookie_value != NULL) {
@@ -223,6 +249,17 @@ request_cookie_value(const PhilatelistHttpRequest *request,
   }
 
   return g_hash_table_lookup(request->cookies, key);
+}
+
+static const gchar *
+request_query_value(const PhilatelistHttpRequest *request,
+                    const gchar *key)
+{
+  if (request->query_params == NULL) {
+    return NULL;
+  }
+
+  return g_hash_table_lookup(request->query_params, key);
 }
 
 static gboolean
@@ -312,6 +349,25 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
         g_ptr_array_unref(collections);
       } else {
         g_clear_error(&error);
+      }
+      return TRUE;
+    }
+
+    if (g_strcmp0(request->path, "/search") == 0) {
+      const gchar *query = request_query_value(request, "q");
+      PhilatelistSearchResults *results = NULL;
+
+      if (config != NULL &&
+          query != NULL &&
+          philatelist_search_public(config, query, &results, &error) &&
+          results != NULL) {
+        set_html_response(response, 200, philatelist_render_search_results(results));
+        philatelist_search_results_free(results);
+      } else if (query == NULL || query[0] == '\0') {
+        set_html_response(response, 200, g_strdup("<!DOCTYPE html><html><body><h1>Search</h1><p>请输入查询词。</p></body></html>"));
+      } else {
+        g_clear_error(&error);
+        set_html_response(response, 400, g_strdup("<!DOCTYPE html><html><body><h1>Search</h1><p>查询无效。</p></body></html>"));
       }
       return TRUE;
     }

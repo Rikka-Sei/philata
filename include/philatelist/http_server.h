@@ -14,6 +14,7 @@ typedef struct {
   const gchar *path;
   GHashTable *form_fields;
   GHashTable *cookies;
+  GHashTable *query_params;
 } PhilatelistHttpRequest;
 
 typedef struct {
