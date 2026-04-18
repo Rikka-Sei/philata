@@ -36,6 +36,7 @@ test_loads_valid_sqlite_config(void)
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
+    "  storage_root_dir = \"./var/storage\";\n"
     "};\n"
     "templates: {\n"
     "  user_override_dir = \"/var/lib/philatelist/user-templates\";\n"
@@ -58,6 +59,7 @@ test_loads_valid_sqlite_config(void)
   g_assert_cmpint(config->db_backend, ==, PHILATELIST_DB_BACKEND_SQLITE);
   g_assert_cmpstr(config->sqlite_path, ==, "./var/philatelist.db");
   g_assert_cmpstr(config->migration_dir, ==, "./migrations");
+  g_assert_cmpstr(config->storage_root_dir, ==, "./var/storage");
   g_assert_cmpstr(config->template_user_override_dir, ==, "/var/lib/philatelist/user-templates");
   g_assert_nonnull(config->template_system_dirs);
   g_assert_cmpuint(config->template_system_dirs->len, ==, 2);
@@ -93,6 +95,7 @@ test_loads_valid_mariadb_config(void)
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
+    "  storage_root_dir = \"./var/storage\";\n"
     "};\n";
   gchar *path = write_temp_config(contents);
   PhilatelistConfig *config = NULL;
@@ -154,6 +157,7 @@ test_applies_template_defaults_when_section_missing(void)
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
+    "  storage_root_dir = \"./var/storage\";\n"
     "};\n";
   gchar *path = write_temp_config(contents);
   PhilatelistConfig *config = NULL;

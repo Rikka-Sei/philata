@@ -54,6 +54,7 @@ libphilatelist_la_SOURCES = \
 	search.c \
 	session.c \
 	stamp.c \
+	storage.c \
 	tag.c \
 	template.c \
 	templates_builtin.c
@@ -72,6 +73,7 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/search.h \
 	$(top_srcdir)/include/philatelist/session.h \
 	$(top_srcdir)/include/philatelist/stamp.h \
+	$(top_srcdir)/include/philatelist/storage.h \
 	$(top_srcdir)/include/philatelist/tag.h \
 	$(top_srcdir)/include/philatelist/template.h \
 	$(top_srcdir)/src/templates_builtin.h

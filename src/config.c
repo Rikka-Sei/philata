@@ -87,6 +87,7 @@ philatelist_config_free(PhilatelistConfig *config)
   g_free(config->mariadb_user);
   g_free(config->mariadb_password);
   g_free(config->migration_dir);
+  g_free(config->storage_root_dir);
   g_free(config->template_user_override_dir);
   g_clear_pointer(&config->template_system_dirs, g_ptr_array_unref);
   g_free(config);
@@ -129,7 +130,8 @@ philatelist_config_load_file(const gchar *path,
        load_required_port(&parser, "server.gemini_port", &config->gemini_port, error) &&
        load_required_string(&parser, "server.tls_cert_file", &config->tls_cert_file, error) &&
        load_required_string(&parser, "server.tls_key_file", &config->tls_key_file, error) &&
-       load_required_string(&parser, "paths.migration_dir", &config->migration_dir, error);
+       load_required_string(&parser, "paths.migration_dir", &config->migration_dir, error) &&
+       load_required_string(&parser, "paths.storage_root_dir", &config->storage_root_dir, error);
 
   if (!ok) {
     config_destroy(&parser);

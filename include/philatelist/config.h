@@ -33,6 +33,7 @@ typedef struct {
   gchar *mariadb_user;
   gchar *mariadb_password;
   gchar *migration_dir;
+  gchar *storage_root_dir;
   gchar *template_user_override_dir;
   GPtrArray *template_system_dirs;
   gboolean template_prefer_embedded;
