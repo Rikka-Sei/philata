@@ -1,52 +1,254 @@
 #include <glib.h>
+#include <glib/gstdio.h>
 
+#include "philatelist/auth.h"
+#include "philatelist/migrate.h"
 #include "philatelist/http_server.h"
+
+static void
+init_sqlite_config(PhilatelistConfig *config,
+                   const gchar *db_path,
+                   const gchar *migration_dir)
+{
+  memset(config, 0, sizeof(*config));
+  config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config->sqlite_path = g_strdup(db_path);
+  config->migration_dir = g_strdup(migration_dir);
+  config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
+  config->template_compiled_cache_enabled = TRUE;
+  config->template_render_cache_enabled = TRUE;
+  config->template_render_cache_entries = 64;
+  config->template_render_cache_ttl_sec = 60;
+}
+
+static void
+clear_inline_config(PhilatelistConfig *config)
+{
+  g_free(config->sqlite_path);
+  g_free(config->migration_dir);
+  if (config->template_system_dirs != NULL) {
+    g_ptr_array_unref(config->template_system_dirs);
+  }
+}
+
+static gchar *
+project_migrations_dir(void)
+{
+  gchar *cwd = g_get_current_dir();
+  gchar *dir = g_canonicalize_filename("../migrations", cwd);
+  g_free(cwd);
+  return dir;
+}
+
+static void
+init_request(PhilatelistHttpRequest *request,
+             const gchar *method,
+             const gchar *path)
+{
+  request->method = method;
+  request->path = path;
+  request->form_fields = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+  request->cookies = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+}
+
+static void
+clear_request(PhilatelistHttpRequest *request)
+{
+  if (request->form_fields != NULL) {
+    g_hash_table_unref(request->form_fields);
+  }
+  if (request->cookies != NULL) {
+    g_hash_table_unref(request->cookies);
+  }
+}
 
 static void
 test_dispatches_public_homepage(void)
 {
+  PhilatelistHttpRequest request = { 0 };
   PhilatelistHttpResponse response = { 0 };
 
-  g_assert_true(philatelist_http_dispatch_request("GET", "/", &response));
+  init_request(&request, "GET", "/");
+  g_assert_true(philatelist_http_dispatch_request(NULL, &request, &response));
   g_assert_cmpuint(response.status_code, ==, 200);
   g_assert_cmpstr(response.content_type, ==, "text/html; charset=utf-8");
   g_assert_nonnull(g_strstr_len(response.body, -1, "Philatelist"));
 
+  clear_request(&request);
   philatelist_http_response_clear(&response);
 }
 
 static void
 test_dispatches_admin_login_form(void)
 {
+  PhilatelistHttpRequest request = { 0 };
   PhilatelistHttpResponse response = { 0 };
 
-  g_assert_true(philatelist_http_dispatch_request("GET", "/admin/login", &response));
+  init_request(&request, "GET", "/admin/login");
+  g_assert_true(philatelist_http_dispatch_request(NULL, &request, &response));
   g_assert_cmpuint(response.status_code, ==, 200);
   g_assert_nonnull(g_strstr_len(response.body, -1, "action=\"/admin/login\""));
 
+  clear_request(&request);
   philatelist_http_response_clear(&response);
 }
 
 static void
-test_rejects_unimplemented_admin_login_post(void)
+test_rejects_invalid_admin_login_post(void)
 {
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-login-invalid.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest request = { 0 };
   PhilatelistHttpResponse response = { 0 };
+  GError *error = NULL;
 
-  g_assert_true(philatelist_http_dispatch_request("POST", "/admin/login", &response));
-  g_assert_cmpuint(response.status_code, ==, 501);
-  g_assert_nonnull(g_strstr_len(response.body, -1, "Not Implemented"));
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
 
+  init_request(&request, "POST", "/admin/login");
+  g_hash_table_insert(request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(request.form_fields, g_strdup("password"), g_strdup("wrong-password"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &request, &response));
+  g_assert_cmpuint(response.status_code, ==, 401);
+  g_assert_nonnull(g_strstr_len(response.body, -1, "管理登录"));
+
+  clear_request(&request);
   philatelist_http_response_clear(&response);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_logs_in_admin_and_sets_session_cookie(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-login-success.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest request = { 0 };
+  PhilatelistHttpResponse response = { 0 };
+  const gchar *set_cookie = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+
+  init_request(&request, "POST", "/admin/login");
+  g_hash_table_insert(request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &request, &response));
+  g_assert_cmpuint(response.status_code, ==, 303);
+  g_assert_nonnull(response.headers);
+  g_assert_cmpstr(g_hash_table_lookup(response.headers, "Location"), ==, "/admin");
+  set_cookie = g_hash_table_lookup(response.headers, "Set-Cookie");
+  g_assert_nonnull(set_cookie);
+  g_assert_nonnull(g_strstr_len(set_cookie, -1, "philatelist_session="));
+
+  clear_request(&request);
+  philatelist_http_response_clear(&response);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_requires_session_cookie_for_admin_page(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-admin-page.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest request = { 0 };
+  PhilatelistHttpResponse response = { 0 };
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+
+  init_request(&request, "GET", "/admin");
+  g_assert_true(philatelist_http_dispatch_request(&config, &request, &response));
+  g_assert_cmpuint(response.status_code, ==, 303);
+  g_assert_cmpstr(g_hash_table_lookup(response.headers, "Location"), ==, "/admin/login");
+
+  clear_request(&request);
+  philatelist_http_response_clear(&response);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_allows_admin_page_with_valid_session_cookie(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-admin-session.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest admin_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse admin_response = { 0 };
+  gchar *cookie_value = NULL;
+  gchar **parts = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  g_assert_cmpuint(login_response.status_code, ==, 303);
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  g_assert_nonnull(cookie_value);
+
+  parts = g_strsplit(cookie_value, ";", 2);
+  init_request(&admin_request, "GET", "/admin");
+  g_hash_table_insert(admin_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(parts[0] + strlen("philatelist_session=")));
+  g_assert_true(philatelist_http_dispatch_request(&config, &admin_request, &admin_response));
+  g_assert_cmpuint(admin_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(admin_response.body, -1, "Admin"));
+
+  g_strfreev(parts);
+  g_free(cookie_value);
+  clear_request(&login_request);
+  clear_request(&admin_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&admin_response);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
 }
 
 static void
 test_returns_not_found_for_unknown_paths(void)
 {
+  PhilatelistHttpRequest request = { 0 };
   PhilatelistHttpResponse response = { 0 };
 
-  g_assert_true(philatelist_http_dispatch_request("GET", "/nope", &response));
+  init_request(&request, "GET", "/nope");
+  g_assert_true(philatelist_http_dispatch_request(NULL, &request, &response));
   g_assert_cmpuint(response.status_code, ==, 404);
 
+  clear_request(&request);
   philatelist_http_response_clear(&response);
 }
 
@@ -57,8 +259,14 @@ main(int argc, char **argv)
 
   g_test_add_func("/http/dispatch/public-homepage", test_dispatches_public_homepage);
   g_test_add_func("/http/dispatch/admin-login-form", test_dispatches_admin_login_form);
-  g_test_add_func("/http/dispatch/rejects-unimplemented-admin-login-post",
-                  test_rejects_unimplemented_admin_login_post);
+  g_test_add_func("/http/dispatch/rejects-invalid-admin-login-post",
+                  test_rejects_invalid_admin_login_post);
+  g_test_add_func("/http/dispatch/logs-in-admin-and-sets-session-cookie",
+                  test_logs_in_admin_and_sets_session_cookie);
+  g_test_add_func("/http/dispatch/requires-session-cookie-for-admin-page",
+                  test_requires_session_cookie_for_admin_page);
+  g_test_add_func("/http/dispatch/allows-admin-page-with-valid-session-cookie",
+                  test_allows_admin_page_with_valid_session_cookie);
   g_test_add_func("/http/dispatch/returns-not-found-for-unknown-paths",
                   test_returns_not_found_for_unknown_paths);
 

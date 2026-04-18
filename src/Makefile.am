@@ -36,6 +36,7 @@ libphilatelist_la_SOURCES = \
 	migrate.c \
 	render.c \
 	routes.c \
+	session.c \
 	template.c \
 	templates_builtin.c
 
@@ -49,6 +50,7 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/migrate.h \
 	$(top_srcdir)/include/philatelist/render.h \
 	$(top_srcdir)/include/philatelist/routes.h \
+	$(top_srcdir)/include/philatelist/session.h \
 	$(top_srcdir)/include/philatelist/template.h \
 	$(top_srcdir)/src/templates_builtin.h
 

@@ -17,6 +17,7 @@ check_PROGRAMS = \
 	test_migrate \
 	test_render \
 	test_routes \
+	test_session \
 	test_template
 
 TESTS = $(check_PROGRAMS)
@@ -30,4 +31,5 @@ test_input_SOURCES = test_input.c
 test_migrate_SOURCES = test_migrate.c
 test_render_SOURCES = test_render.c
 test_routes_SOURCES = test_routes.c
+test_session_SOURCES = test_session.c
 test_template_SOURCES = test_template.c

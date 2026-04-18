@@ -10,13 +10,21 @@ G_BEGIN_DECLS
 typedef struct _PhilatelistHttpServer PhilatelistHttpServer;
 
 typedef struct {
+  const gchar *method;
+  const gchar *path;
+  GHashTable *form_fields;
+  GHashTable *cookies;
+} PhilatelistHttpRequest;
+
+typedef struct {
   guint status_code;
   gchar *content_type;
   gchar *body;
+  GHashTable *headers;
 } PhilatelistHttpResponse;
 
-gboolean philatelist_http_dispatch_request(const gchar *method,
-                                           const gchar *path,
+gboolean philatelist_http_dispatch_request(const PhilatelistConfig *config,
+                                           const PhilatelistHttpRequest *request,
                                            PhilatelistHttpResponse *response);
 
 void philatelist_http_response_clear(PhilatelistHttpResponse *response);
