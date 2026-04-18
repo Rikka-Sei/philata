@@ -1,0 +1,28 @@
+AM_CPPFLAGS = \
+	-I$(top_srcdir)/include \
+	$(PHILATELIST_DEPS_CFLAGS)
+
+LDADD = \
+	$(top_builddir)/src/libphilatelist.la \
+	$(PHILATELIST_DEPS_LIBS)
+
+check_PROGRAMS = \
+	test_config \
+	test_db \
+	test_gemini_server \
+	test_http_server \
+	test_input \
+	test_migrate \
+	test_render \
+	test_routes
+
+TESTS = $(check_PROGRAMS)
+
+test_config_SOURCES = test_config.c
+test_db_SOURCES = test_db.c
+test_gemini_server_SOURCES = test_gemini_server.c
+test_http_server_SOURCES = test_http_server.c
+test_input_SOURCES = test_input.c
+test_migrate_SOURCES = test_migrate.c
+test_render_SOURCES = test_render.c
+test_routes_SOURCES = test_routes.c
