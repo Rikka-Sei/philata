@@ -13,6 +13,27 @@ init_template_defaults(PhilatelistConfig *config)
   config->template_render_cache_ttl_sec = 60;
 }
 
+static void
+init_image_defaults(PhilatelistConfig *config)
+{
+  PhilatelistImageFormat format = PHILATELIST_IMAGE_FORMAT_JPEG;
+
+  config->http_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilatelistImageFormat));
+  config->gemini_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilatelistImageFormat));
+
+  format = PHILATELIST_IMAGE_FORMAT_WEBP;
+  g_array_append_val(config->http_thumbnail_formats, format);
+  format = PHILATELIST_IMAGE_FORMAT_JPEG;
+  g_array_append_val(config->http_thumbnail_formats, format);
+  format = PHILATELIST_IMAGE_FORMAT_PNG;
+  g_array_append_val(config->http_thumbnail_formats, format);
+
+  format = PHILATELIST_IMAGE_FORMAT_JPEG;
+  g_array_append_val(config->gemini_thumbnail_formats, format);
+  format = PHILATELIST_IMAGE_FORMAT_PNG;
+  g_array_append_val(config->gemini_thumbnail_formats, format);
+}
+
 static gboolean
 load_required_string(config_t *parser,
                      const gchar *path,
@@ -88,6 +109,8 @@ philatelist_config_free(PhilatelistConfig *config)
   g_free(config->mariadb_password);
   g_free(config->migration_dir);
   g_free(config->storage_root_dir);
+  g_clear_pointer(&config->http_thumbnail_formats, g_array_unref);
+  g_clear_pointer(&config->gemini_thumbnail_formats, g_array_unref);
   g_free(config->template_user_override_dir);
   g_clear_pointer(&config->template_system_dirs, g_ptr_array_unref);
   g_free(config);
@@ -123,6 +146,7 @@ philatelist_config_load_file(const gchar *path,
 
   config = g_new0(PhilatelistConfig, 1);
   init_template_defaults(config);
+  init_image_defaults(config);
 
   ok = load_required_string(&parser, "server.http_listen", &config->http_listen, error) &&
        load_required_port(&parser, "server.http_port", &config->http_port, error) &&
@@ -173,6 +197,8 @@ philatelist_config_load_file(const gchar *path,
     int int_value = 0;
     int bool_value = 0;
     config_setting_t *dirs = config_lookup(&parser, "templates.system_dirs");
+    config_setting_t *http_formats = config_lookup(&parser, "images.http_thumbnail_formats");
+    config_setting_t *gemini_formats = config_lookup(&parser, "images.gemini_thumbnail_formats");
 
     if (config_lookup_string(&parser, "templates.user_override_dir", &value) && value != NULL) {
       config->template_user_override_dir = g_strdup(value);
@@ -223,6 +249,70 @@ philatelist_config_load_file(const gchar *path,
         ok = FALSE;
       } else {
         config->template_render_cache_ttl_sec = (guint) int_value;
+      }
+    }
+
+    if (ok && http_formats != NULL) {
+      int length = config_setting_length(http_formats);
+      g_array_set_size(config->http_thumbnail_formats, 0);
+
+      for (int i = 0; i < length; i++) {
+        const char *format_name = config_setting_get_string_elem(http_formats, i);
+        PhilatelistImageFormat format;
+
+        if (format_name == NULL) {
+          continue;
+        }
+
+        if (g_strcmp0(format_name, "jpg") == 0 || g_strcmp0(format_name, "jpeg") == 0) {
+          format = PHILATELIST_IMAGE_FORMAT_JPEG;
+        } else if (g_strcmp0(format_name, "png") == 0) {
+          format = PHILATELIST_IMAGE_FORMAT_PNG;
+        } else if (g_strcmp0(format_name, "webp") == 0) {
+          format = PHILATELIST_IMAGE_FORMAT_WEBP;
+        } else {
+          g_set_error(error,
+                      PHILATELIST_CONFIG_ERROR,
+                      PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                      "unsupported image format in images.http_thumbnail_formats: %s",
+                      format_name);
+          ok = FALSE;
+          break;
+        }
+
+        g_array_append_val(config->http_thumbnail_formats, format);
+      }
+    }
+
+    if (ok && gemini_formats != NULL) {
+      int length = config_setting_length(gemini_formats);
+      g_array_set_size(config->gemini_thumbnail_formats, 0);
+
+      for (int i = 0; i < length; i++) {
+        const char *format_name = config_setting_get_string_elem(gemini_formats, i);
+        PhilatelistImageFormat format;
+
+        if (format_name == NULL) {
+          continue;
+        }
+
+        if (g_strcmp0(format_name, "jpg") == 0 || g_strcmp0(format_name, "jpeg") == 0) {
+          format = PHILATELIST_IMAGE_FORMAT_JPEG;
+        } else if (g_strcmp0(format_name, "png") == 0) {
+          format = PHILATELIST_IMAGE_FORMAT_PNG;
+        } else if (g_strcmp0(format_name, "webp") == 0) {
+          format = PHILATELIST_IMAGE_FORMAT_WEBP;
+        } else {
+          g_set_error(error,
+                      PHILATELIST_CONFIG_ERROR,
+                      PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                      "unsupported image format in images.gemini_thumbnail_formats: %s",
+                      format_name);
+          ok = FALSE;
+          break;
+        }
+
+        g_array_append_val(config->gemini_thumbnail_formats, format);
       }
     }
   }

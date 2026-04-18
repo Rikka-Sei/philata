@@ -14,6 +14,7 @@ check_PROGRAMS = \
 	test_db \
 	test_gemini_server \
 	test_http_server \
+	test_image_policy \
 	test_input \
 	test_migrate \
 	test_render \
@@ -33,6 +34,7 @@ test_collection_SOURCES = test_collection.c
 test_db_SOURCES = test_db.c
 test_gemini_server_SOURCES = test_gemini_server.c
 test_http_server_SOURCES = test_http_server.c
+test_image_policy_SOURCES = test_image_policy.c
 test_input_SOURCES = test_input.c
 test_migrate_SOURCES = test_migrate.c
 test_render_SOURCES = test_render.c

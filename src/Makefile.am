@@ -47,6 +47,7 @@ libphilatelist_la_SOURCES = \
 	db_sqlite.c \
 	gemini_server.c \
 	http_server.c \
+	image_policy.c \
 	input.c \
 	migrate.c \
 	render.c \
@@ -66,6 +67,7 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/db.h \
 	$(top_srcdir)/include/philatelist/gemini_server.h \
 	$(top_srcdir)/include/philatelist/http_server.h \
+	$(top_srcdir)/include/philatelist/image_policy.h \
 	$(top_srcdir)/include/philatelist/input.h \
 	$(top_srcdir)/include/philatelist/migrate.h \
 	$(top_srcdir)/include/philatelist/render.h \

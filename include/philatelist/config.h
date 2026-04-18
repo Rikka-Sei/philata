@@ -13,6 +13,12 @@ typedef enum {
 } PhilatelistDbBackend;
 
 typedef enum {
+  PHILATELIST_IMAGE_FORMAT_JPEG,
+  PHILATELIST_IMAGE_FORMAT_PNG,
+  PHILATELIST_IMAGE_FORMAT_WEBP
+} PhilatelistImageFormat;
+
+typedef enum {
   PHILATELIST_CONFIG_ERROR_PARSE,
   PHILATELIST_CONFIG_ERROR_MISSING_KEY,
   PHILATELIST_CONFIG_ERROR_INVALID_VALUE
@@ -34,6 +40,8 @@ typedef struct {
   gchar *mariadb_password;
   gchar *migration_dir;
   gchar *storage_root_dir;
+  GArray *http_thumbnail_formats;
+  GArray *gemini_thumbnail_formats;
   gchar *template_user_override_dir;
   GPtrArray *template_system_dirs;
   gboolean template_prefer_embedded;
