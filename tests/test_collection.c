@@ -225,14 +225,20 @@ test_updates_existing_collection_and_rejects_duplicate_slug(void)
                                               &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_collection_update(&config,
+  gboolean ok = philatelist_collection_update(&config,
                                               "china-1897",
                                               "china-revenue",
                                               "China Revenue",
                                               "Updated description",
                                               FALSE,
                                               &updated,
-                                              &error));
+                                              &error);
+  if (!ok && error != NULL) {
+    g_printerr("collection update error: %s\n", error->message);
+  } else if (!ok) {
+    g_printerr("collection update error: no error object provided\n");
+  }
+  g_assert_true(ok);
   g_assert_no_error(error);
   g_assert_true(updated);
 
@@ -319,6 +325,71 @@ test_deletes_collection_and_its_stamps(void)
   g_free(migration_dir);
 }
 
+static void
+test_records_collection_revisions_and_restores_previous_version(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-collection-revision.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  GPtrArray *revisions = NULL;
+  PhilatelistCollection *collection = NULL;
+  gboolean updated = FALSE;
+  gboolean restored = FALSE;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_collection_create(&config,
+                                              "china-1897",
+                                              "China 1897",
+                                              "Original description",
+                                              TRUE,
+                                              NULL,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_update(&config,
+                                              "china-1897",
+                                              "china-revenue",
+                                              "China Revenue",
+                                              "Updated description",
+                                              FALSE,
+                                              &updated,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(updated);
+
+  revisions = philatelist_collection_revision_list(&config, "china-revenue", &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(revisions);
+  g_assert_cmpuint(revisions->len, ==, 2);
+  g_assert_cmpstr(((PhilatelistCollectionRevision *) g_ptr_array_index(revisions, 0))->revision_action, ==, "update");
+  g_assert_cmpstr(((PhilatelistCollectionRevision *) g_ptr_array_index(revisions, 1))->revision_action, ==, "create");
+
+  g_assert_true(philatelist_collection_restore_revision(&config,
+                                                        ((PhilatelistCollectionRevision *) g_ptr_array_index(revisions, 1))->id,
+                                                        &restored,
+                                                        &error));
+  g_assert_no_error(error);
+  g_assert_true(restored);
+  g_ptr_array_unref(revisions);
+
+  g_assert_true(philatelist_collection_get_by_slug(&config, "china-1897", &collection, &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(collection);
+  g_assert_cmpstr(collection->title, ==, "China 1897");
+  g_assert_cmpstr(collection->description, ==, "Original description");
+  g_assert_true(collection->is_public);
+  philatelist_collection_free(collection);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -335,6 +406,8 @@ main(int argc, char **argv)
                   test_updates_existing_collection_and_rejects_duplicate_slug);
   g_test_add_func("/collection/deletes-collection-and-its-stamps",
                   test_deletes_collection_and_its_stamps);
+  g_test_add_func("/collection/records-revisions-and-restores-previous-version",
+                  test_records_collection_revisions_and_restores_previous_version);
 
   return g_test_run();
 }

@@ -35,6 +35,9 @@ gchar *philatelist_render_admin_collection_form(const gchar *error_message,
 gchar *philatelist_render_admin_collection_edit_form(const PhilatelistCollection *collection,
                                                      const gchar *error_message,
                                                      const gchar *csrf_token);
+gchar *philatelist_render_admin_collection_history(const PhilatelistCollection *collection,
+                                                   const GPtrArray *revisions,
+                                                   const gchar *csrf_token);
 gchar *philatelist_render_admin_stamp_form(const PhilatelistCollection *collection,
                                            const gchar *error_message,
                                            const gchar *title,

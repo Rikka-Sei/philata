@@ -5,6 +5,7 @@ AM_CPPFLAGS = \
 
 BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/admin/collection_form.html.tpl \
+	$(top_srcdir)/templates/builtin/admin/collection_history.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/dashboard.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/login.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/stamp_form.html.tpl \

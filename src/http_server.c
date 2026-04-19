@@ -660,6 +660,46 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (g_str_has_prefix(request->path, "/admin/collections/") &&
+        g_str_has_suffix(request->path, "/history")) {
+      const gchar *slug_start = request->path + strlen("/admin/collections/");
+      gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/history");
+      gchar *slug = g_strndup(slug_start, slug_length);
+      PhilatelistCollection *collection = NULL;
+      GPtrArray *revisions = NULL;
+
+      if (!request_session_username(config, request, &session_username)) {
+        g_free(slug);
+        set_redirect_response(response, 303, "/admin/login");
+        return TRUE;
+      }
+
+      if (config != NULL &&
+          philatelist_collection_get_by_slug(config, slug, &collection, &error) &&
+          collection != NULL) {
+        revisions = philatelist_collection_revision_list(config, slug, &error);
+        if (revisions != NULL) {
+          set_html_response(response,
+                            200,
+                            philatelist_render_admin_collection_history(collection,
+                                                                        revisions,
+                                                                        request_cookie_value(request, "philatelist_session")));
+          g_ptr_array_unref(revisions);
+        } else {
+          g_clear_error(&error);
+          set_html_response(response, 500, g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>"));
+        }
+        philatelist_collection_free(collection);
+      } else {
+        g_clear_error(&error);
+        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      }
+
+      g_free(session_username);
+      g_free(slug);
+      return TRUE;
+    }
+
+    if (g_str_has_prefix(request->path, "/admin/collections/") &&
         g_str_has_suffix(request->path, "/stamps/new")) {
       const gchar *slug_start = request->path + strlen("/admin/collections/");
       gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/stamps/new");
@@ -766,6 +806,43 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     g_free(username);
     g_free(password);
     g_free(session_token);
+    return TRUE;
+  }
+
+  if (g_strcmp0(request->method, "POST") == 0 &&
+      g_str_has_prefix(request->path, "/admin/collection-revisions/") &&
+      g_str_has_suffix(request->path, "/restore")) {
+    const gchar *id_start = request->path + strlen("/admin/collection-revisions/");
+    gsize id_length = strlen(request->path) - strlen("/admin/collection-revisions/") - strlen("/restore");
+    gchar *id_text = g_strndup(id_start, id_length);
+    guint64 revision_id = 0;
+    gboolean restored = FALSE;
+
+    if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
+      g_free(id_text);
+      set_redirect_response(response, 303, "/admin/login");
+      return TRUE;
+    }
+
+    if (!request_csrf_token_matches_session(request, csrf_token)) {
+      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      g_free(session_username);
+      g_free(csrf_token);
+      g_free(id_text);
+      return TRUE;
+    }
+
+    if (!philatelist_input_parse_uint64(id_text, &revision_id, &error) ||
+        !philatelist_collection_restore_revision(config, (gint64) revision_id, &restored, &error)) {
+      g_clear_error(&error);
+      set_html_response(response, 400, g_strdup("<!DOCTYPE html><html><body><h1>Bad Request</h1></body></html>"));
+    } else {
+      set_redirect_response(response, 303, "/admin");
+    }
+
+    g_free(session_username);
+    g_free(csrf_token);
+    g_free(id_text);
     return TRUE;
   }
 

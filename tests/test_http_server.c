@@ -5,6 +5,7 @@
 #include "philatelist/collection.h"
 #include "philatelist/migrate.h"
 #include "philatelist/http_server.h"
+#include "philatelist/collection.h"
 #include "philatelist/stamp.h"
 #include "philatelist/storage.h"
 #include "philatelist/tag.h"
@@ -545,6 +546,111 @@ test_admin_can_delete_collection(void)
 }
 
 static void
+test_admin_can_view_collection_history_and_restore_revision(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-collection-history.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest history_request = { 0 };
+  PhilatelistHttpRequest restore_request = { 0 };
+  PhilatelistHttpRequest restored_detail_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse history_response = { 0 };
+  PhilatelistHttpResponse restore_response = { 0 };
+  PhilatelistHttpResponse restored_detail_response = { 0 };
+  GPtrArray *revisions = NULL;
+  gchar *cookie_value = NULL;
+  gchar **parts = NULL;
+  const gchar *token = NULL;
+  gboolean updated = FALSE;
+  GError *error = NULL;
+  gint64 restore_revision_id = 0;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "china-1897",
+                                              "China 1897",
+                                              "Original description",
+                                              TRUE,
+                                              NULL,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_update(&config,
+                                              "china-1897",
+                                              "china-revenue",
+                                              "China Revenue",
+                                              "Updated description",
+                                              FALSE,
+                                              &updated,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(updated);
+
+  revisions = philatelist_collection_revision_list(&config, "china-revenue", &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(revisions);
+  g_assert_cmpuint(revisions->len, ==, 2);
+  restore_revision_id = ((PhilatelistCollectionRevision *) g_ptr_array_index(revisions, 1))->id;
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  g_assert_nonnull(cookie_value);
+  parts = g_strsplit(cookie_value, ";", 2);
+  token = parts[0] + strlen("philatelist_session=");
+
+  init_request(&history_request, "GET", "/admin/collections/china-revenue/history");
+  g_hash_table_insert(history_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(token));
+  g_assert_true(philatelist_http_dispatch_request(&config, &history_request, &history_response));
+  g_assert_cmpuint(history_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(history_response.body, -1, "修订历史"));
+  g_assert_nonnull(g_strstr_len(history_response.body, -1, "restore"));
+
+  init_request(&restore_request, "POST", g_strdup_printf("/admin/collection-revisions/%" G_GINT64_FORMAT "/restore", restore_revision_id));
+  g_hash_table_insert(restore_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(token));
+  g_hash_table_insert(restore_request.form_fields,
+                      g_strdup("csrf_token"),
+                      g_strdup(token));
+  g_assert_true(philatelist_http_dispatch_request(&config, &restore_request, &restore_response));
+  g_assert_cmpuint(restore_response.status_code, ==, 303);
+  g_assert_cmpstr(g_hash_table_lookup(restore_response.headers, "Location"), ==, "/admin");
+
+  init_request(&restored_detail_request, "GET", "/collections/china-1897");
+  g_assert_true(philatelist_http_dispatch_request(&config, &restored_detail_request, &restored_detail_response));
+  g_assert_cmpuint(restored_detail_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(restored_detail_response.body, -1, "China 1897"));
+  g_assert_nonnull(g_strstr_len(restored_detail_response.body, -1, "Original description"));
+
+  g_ptr_array_unref(revisions);
+  clear_request(&login_request);
+  clear_request(&history_request);
+  clear_request(&restore_request);
+  clear_request(&restored_detail_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&history_response);
+  philatelist_http_response_clear(&restore_response);
+  philatelist_http_response_clear(&restored_detail_response);
+  g_strfreev(parts);
+  g_free(cookie_value);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
 test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
 {
   gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-collection.db", NULL);
@@ -767,6 +873,8 @@ main(int argc, char **argv)
                   test_admin_can_edit_collection);
   g_test_add_func("/http/dispatch/admin-can-delete-collection",
                   test_admin_can_delete_collection);
+  g_test_add_func("/http/dispatch/admin-can-view-collection-history-and-restore-revision",
+                  test_admin_can_view_collection_history_and_restore_revision);
   g_test_add_func("/http/dispatch/admin-can-create-collection-and-stamp-and-public-pages-show-them",
                   test_admin_can_create_collection_and_stamp_and_public_pages_show_them);
   g_test_add_func("/http/dispatch/search-returns-public-matches",

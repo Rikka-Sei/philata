@@ -2,6 +2,7 @@ ACLOCAL_AMFLAGS = -I m4
 
 EXTRA_DIST = \
 	templates/builtin/admin/collection_form.html.tpl \
+	templates/builtin/admin/collection_history.html.tpl \
 	templates/builtin/admin/dashboard.html.tpl \
 	templates/builtin/admin/stamp_form.html.tpl \
 	templates/builtin/admin/tag_form.html.tpl \

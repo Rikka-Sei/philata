@@ -260,6 +260,45 @@ build_tag_list_value(const GPtrArray *tags)
   return list;
 }
 
+static PhilatelistTemplateValue *
+build_collection_revision_value(const PhilatelistCollectionRevision *revision)
+{
+  PhilatelistTemplateValue *value = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(value, "id",
+                                             philatelist_template_value_new_int64(revision != NULL ? revision->id : 0));
+  philatelist_template_value_object_set_take(value, "slug",
+                                             philatelist_template_value_new_string(revision != NULL ? revision->slug : ""));
+  philatelist_template_value_object_set_take(value, "title",
+                                             philatelist_template_value_new_string(revision != NULL ? revision->title : ""));
+  philatelist_template_value_object_set_take(value, "description",
+                                             philatelist_template_value_new_string(revision != NULL ? revision->description : ""));
+  philatelist_template_value_object_set_take(value, "is_public",
+                                             philatelist_template_value_new_bool(revision != NULL && revision->is_public));
+  philatelist_template_value_object_set_take(value, "revision_action",
+                                             philatelist_template_value_new_string(revision != NULL ? revision->revision_action : ""));
+  philatelist_template_value_object_set_take(value, "recorded_at",
+                                             philatelist_template_value_new_string(revision != NULL ? revision->recorded_at : ""));
+  return value;
+}
+
+static PhilatelistTemplateValue *
+build_collection_revision_list_value(const GPtrArray *revisions)
+{
+  PhilatelistTemplateValue *list = philatelist_template_value_new_list();
+
+  if (revisions == NULL) {
+    return list;
+  }
+
+  for (guint i = 0; i < revisions->len; i++) {
+    philatelist_template_value_list_append_take(list,
+                                                build_collection_revision_value(g_ptr_array_index((GPtrArray *) revisions, i)));
+  }
+
+  return list;
+}
+
 static GPtrArray *
 build_sample_collections(void)
 {
@@ -550,6 +589,37 @@ philatelist_render_admin_collection_edit_form(const PhilatelistCollection *colle
                                        NULL,
                                        PHILATELIST_TEMPLATE_ESCAPE_HTML,
                                        "<!DOCTYPE html><html><body><form method=\"post\"></form></body></html>");
+}
+
+gchar *
+philatelist_render_admin_collection_history(const PhilatelistCollection *collection,
+                                            const GPtrArray *revisions,
+                                            const gchar *csrf_token)
+{
+  PhilatelistTemplateValue *context = build_base_context("Collection History",
+                                                         "修订历史",
+                                                         "查看并恢复旧版本。");
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(page, "title",
+                                             philatelist_template_value_new_string("Collection History"));
+  philatelist_template_value_object_set_take(page, "heading",
+                                             philatelist_template_value_new_string("修订历史"));
+  philatelist_template_value_object_set_take(page, "summary",
+                                             philatelist_template_value_new_string("查看并恢复旧版本。"));
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  philatelist_template_value_object_set_take(context, "page", page);
+  philatelist_template_value_object_set_take(context, "collection",
+                                             build_collection_value(collection));
+  philatelist_template_value_object_set_take(context, "revisions",
+                                             build_collection_revision_list_value(revisions));
+
+  return render_template_with_fallback("admin/collection_history.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>History</h1></body></html>");
 }
 
 gchar *

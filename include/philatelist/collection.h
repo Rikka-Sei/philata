@@ -25,9 +25,21 @@ typedef struct {
   gboolean is_public;
 } PhilatelistCollection;
 
+typedef struct {
+  gint64 id;
+  gint64 collection_id;
+  gchar *slug;
+  gchar *title;
+  gchar *description;
+  gboolean is_public;
+  gchar *revision_action;
+  gchar *recorded_at;
+} PhilatelistCollectionRevision;
+
 GQuark philatelist_collection_error_quark(void);
 
 void philatelist_collection_free(PhilatelistCollection *collection);
+void philatelist_collection_revision_free(PhilatelistCollectionRevision *revision);
 
 gboolean philatelist_collection_create(const PhilatelistConfig *config,
                                        const gchar *slug,
@@ -50,6 +62,15 @@ gboolean philatelist_collection_delete(const PhilatelistConfig *config,
                                        const gchar *slug,
                                        gboolean *deleted,
                                        GError **error);
+
+GPtrArray *philatelist_collection_revision_list(const PhilatelistConfig *config,
+                                                const gchar *slug,
+                                                GError **error);
+
+gboolean philatelist_collection_restore_revision(const PhilatelistConfig *config,
+                                                 gint64 revision_id,
+                                                 gboolean *restored,
+                                                 GError **error);
 
 GPtrArray *philatelist_collection_list_public(const PhilatelistConfig *config,
                                               GError **error);
