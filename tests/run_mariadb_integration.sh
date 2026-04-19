@@ -61,6 +61,10 @@ while [ "$attempt" -lt 60 ]; do
 done
 
 if [ "$ready" -ne 1 ]; then
+  if grep -q "Operation not permitted" "$log_path" 2>/dev/null; then
+    echo "MariaDB TCP bind is not permitted in this environment, skipping integration tests"
+    exit 77
+  fi
   cat "$log_path" >&2 || true
   exit 1
 fi
