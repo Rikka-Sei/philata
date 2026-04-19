@@ -3,6 +3,9 @@
 #include <sqlite3.h>
 
 #include "philatelist/migrate.h"
+#include "philatelist/orm.h"
+
+#include "test_mariadb_env.h"
 
 static gchar *
 make_backend_dir(const gchar *root_dir,
@@ -181,6 +184,44 @@ test_apply_pending_migrations_auto_detects_and_skips_applied_versions(void)
   g_free(root_dir);
 }
 
+static void
+test_apply_pending_mariadb_migrations_with_live_server(void)
+{
+  PhilatelistConfig config;
+  PhilatelistOrm *orm = NULL;
+  GdaDataModel *model = NULL;
+  const GValue *value = NULL;
+  GError *error = NULL;
+  guint applied_count = 0;
+
+  if (!mariadb_test_env_available()) {
+    g_test_skip("MariaDB integration environment is not configured");
+    return;
+  }
+
+  init_live_mariadb_config_from_env(&config);
+  g_assert_true(philatelist_migrate_apply_pending(&config, &applied_count, &error));
+  g_assert_no_error(error);
+  g_assert_cmpuint(applied_count, ==, 3);
+
+  orm = philatelist_orm_open(&config, &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(orm);
+
+  model = philatelist_orm_execute_select(orm,
+                                         "SELECT COUNT(*) FROM schema_migrations",
+                                         &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(model);
+  value = gda_data_model_get_value_at(model, 0, 0, &error);
+  g_assert_no_error(error);
+  g_assert_cmpint((gint) philatelist_orm_value_as_int64(value), ==, 3);
+  g_object_unref(model);
+
+  philatelist_orm_close(orm);
+  clear_inline_config(&config);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -191,6 +232,7 @@ main(int argc, char **argv)
   g_test_add_func("/migrate/discover/selects-backend-specific-directory", test_selects_backend_specific_directory);
   g_test_add_func("/migrate/apply/auto-detects-and-skips-applied-versions",
                   test_apply_pending_migrations_auto_detects_and_skips_applied_versions);
+  g_test_add_func("/migrate/apply/live-mariadb", test_apply_pending_mariadb_migrations_with_live_server);
 
   return g_test_run();
 }

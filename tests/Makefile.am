@@ -7,6 +7,9 @@ LDADD = \
 	$(top_builddir)/src/libphilatelist.la \
 	$(PHILATELIST_DEPS_LIBS)
 
+dist_noinst_SCRIPTS = \
+	run_mariadb_integration.sh
+
 check_PROGRAMS = \
 	test_auth \
 	test_collection \
@@ -26,7 +29,7 @@ check_PROGRAMS = \
 	test_tag \
 	test_template
 
-TESTS = $(check_PROGRAMS)
+TESTS = $(check_PROGRAMS) $(dist_noinst_SCRIPTS)
 
 test_config_SOURCES = test_config.c
 test_auth_SOURCES = test_auth.c

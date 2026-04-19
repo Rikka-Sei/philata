@@ -32,6 +32,7 @@
             libmicrohttpd
             libsodium
             libtool
+            mariadb
             mariadb-connector-c
             nixfmt-rfc-style
             pkg-config

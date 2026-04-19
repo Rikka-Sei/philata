@@ -116,25 +116,19 @@ record_migration(PhilatelistOrm *orm,
 {
   GdaStatement *stmt = NULL;
   GdaSet *params = NULL;
-  GDateTime *now = NULL;
-  gchar *applied_at = NULL;
 
+  /* 迁移记录时间统一交给数据库生成，避免不同后端对时间文本格式的解析差异。 */
   stmt = philatelist_orm_parse_statement(orm,
                                          "INSERT INTO schema_migrations(version, name, applied_at) "
-                                         "VALUES (##version::gint, ##name::gchararray, ##applied_at::gchararray)",
+                                         "VALUES (##version::gint, ##name::gchararray, CURRENT_TIMESTAMP)",
                                          &params,
                                          error);
   if (stmt == NULL) {
     return FALSE;
   }
 
-  now = g_date_time_new_now_utc();
-  applied_at = g_date_time_format(now, "%Y-%m-%dT%H:%M:%SZ");
   if (!gda_set_set_holder_value(params, error, "version", (gint) migration->version, NULL) ||
-      !gda_set_set_holder_value(params, error, "name", migration->name, NULL) ||
-      !gda_set_set_holder_value(params, error, "applied_at", applied_at, NULL)) {
-    g_date_time_unref(now);
-    g_free(applied_at);
+      !gda_set_set_holder_value(params, error, "name", migration->name, NULL)) {
     g_object_unref(params);
     g_object_unref(stmt);
     return FALSE;
@@ -142,15 +136,11 @@ record_migration(PhilatelistOrm *orm,
 
   if (!philatelist_orm_non_select_succeeded(
         philatelist_orm_statement_execute_non_select(orm, stmt, params, error))) {
-    g_date_time_unref(now);
-    g_free(applied_at);
     g_object_unref(params);
     g_object_unref(stmt);
     return FALSE;
   }
 
-  g_date_time_unref(now);
-  g_free(applied_at);
   g_object_unref(params);
   g_object_unref(stmt);
   return TRUE;

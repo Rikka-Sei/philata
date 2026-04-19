@@ -4,6 +4,8 @@
 #include "philatelist/migrate.h"
 #include "philatelist/orm.h"
 
+#include "test_mariadb_env.h"
+
 static void
 init_sqlite_config(PhilatelistConfig *config,
                    const gchar *db_path,
@@ -30,21 +32,6 @@ init_mariadb_config(PhilatelistConfig *config)
   config->migration_dir = g_strdup("./migrations");
   config->storage_root_dir = g_strdup("./storage");
   config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
-}
-
-static void
-clear_inline_config(PhilatelistConfig *config)
-{
-  g_free(config->sqlite_path);
-  g_free(config->mariadb_host);
-  g_free(config->mariadb_database);
-  g_free(config->mariadb_user);
-  g_free(config->mariadb_password);
-  g_free(config->migration_dir);
-  g_free(config->storage_root_dir);
-  if (config->template_system_dirs != NULL) {
-    g_ptr_array_unref(config->template_system_dirs);
-  }
 }
 
 static gchar *
@@ -174,6 +161,50 @@ test_orm_interprets_non_select_result_codes(void)
   g_assert_false(philatelist_orm_non_select_succeeded(-1));
 }
 
+static void
+test_orm_opens_live_mariadb_provider(void)
+{
+  PhilatelistConfig config;
+  PhilatelistOrm *orm = NULL;
+  GError *error = NULL;
+
+  if (!mariadb_test_env_available()) {
+    g_test_skip("MariaDB integration environment is not configured");
+    return;
+  }
+
+  init_live_mariadb_config_from_env(&config);
+  gboolean ok = philatelist_migrate_apply_pending(&config, NULL, &error);
+  if (!ok && error != NULL) {
+    g_printerr("live mariadb migrate error: %s\n", error->message);
+  } else if (!ok) {
+    g_printerr("live mariadb migrate error: no error object provided\n");
+  }
+  g_assert_true(ok);
+  g_assert_no_error(error);
+
+  orm = philatelist_orm_open(&config, &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(orm);
+  g_assert_cmpstr(philatelist_orm_provider_name(orm), ==, "MySQL");
+
+  g_assert_cmpint(philatelist_orm_execute_non_select(orm,
+                                                     "INSERT INTO collections(slug, title, description, is_public) "
+                                                     "VALUES ('mariadb-live', 'MariaDB Live', 'integration', 1)",
+                                                     &error),
+                  ==,
+                  1);
+  g_assert_no_error(error);
+
+  g_object_unref(philatelist_orm_execute_select(orm,
+                                                "SELECT id FROM collections WHERE slug='mariadb-live'",
+                                                &error));
+  g_assert_no_error(error);
+
+  philatelist_orm_close(orm);
+  clear_inline_config(&config);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -183,6 +214,7 @@ main(int argc, char **argv)
   g_test_add_func("/orm/validate/rejects-missing-sqlite-path", test_orm_rejects_missing_sqlite_path);
   g_test_add_func("/orm/describe-target/mariadb", test_orm_describes_mariadb_target);
   g_test_add_func("/orm/open/sqlite-provider", test_orm_opens_sqlite_provider);
+  g_test_add_func("/orm/open/live-mariadb-provider", test_orm_opens_live_mariadb_provider);
   g_test_add_func("/orm/execute/sqlite-statement-with-results", test_orm_executes_sqlite_statement_with_results);
   g_test_add_func("/orm/provider/mysql-provider-name", test_orm_describes_mysql_provider_name);
   g_test_add_func("/orm/execute/non-select-result-codes", test_orm_interprets_non_select_result_codes);

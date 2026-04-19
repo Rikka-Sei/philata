@@ -62,6 +62,7 @@ docs/philatelist_collection_web_application_requirements_design_specification.md
 /tests/*.trs
 /tests/test_*
 !/tests/*.c
+!/tests/*.h
 /tests/test-suite.log
 
 # LSP
