@@ -101,6 +101,8 @@ compile_commands.json:
 	@echo "正在生成 compile_commands.json..."
 	@echo "[" > $@
 	@first=true; \
+	compiler="$$(command -v $(CC) 2>/dev/null || printf '%s' '$(CC)')"; \
+	resource_dir="$$($$compiler -print-resource-dir)"; \
 	for source in $(libphilatelist_la_SOURCES) $(philatelist_admin_SOURCES) $(philatelist_migrate_SOURCES) $(philatelistd_SOURCES); do \
 		if [ -f "$$source" ]; then \
 			if $$first; then \
@@ -110,7 +112,7 @@ compile_commands.json:
 			fi; \
 			echo "  {" >> $@; \
 			echo "    \"directory\": \"$$(pwd)\"," >> $@; \
-			echo "    \"command\": \"$(CC) -c $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $$source\"," >> $@; \
+			echo "    \"command\": \"$$compiler -c -resource-dir=$$resource_dir $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $$source\"," >> $@; \
 			echo "    \"file\": \"$$(pwd)/$$source\"" >> $@; \
 			echo -n "  }" >> $@; \
 		fi; \

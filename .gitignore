@@ -63,3 +63,8 @@ docs/philatelist_collection_web_application_requirements_design_specification.md
 /tests/test_*
 !/tests/*.c
 /tests/test-suite.log
+
+# LSP
+compile_commands.json
+.clangd
+.cache

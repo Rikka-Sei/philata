@@ -23,6 +23,7 @@
           packages = with pkgs; [
             autoconf
             automake
+            bear
             gcc
             gdb
             glib
@@ -35,6 +36,7 @@
             nixfmt-rfc-style
             pkg-config
             postgresql
+            python3
             sqlite
           ] ++ pkgs.lib.optionals pkgs.stdenv.isDarwin [
             libiconv
