@@ -628,6 +628,38 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (g_str_has_prefix(request->path, "/admin/collections/") &&
+        g_str_has_suffix(request->path, "/edit")) {
+      const gchar *slug_start = request->path + strlen("/admin/collections/");
+      gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/edit");
+      gchar *slug = g_strndup(slug_start, slug_length);
+      PhilatelistCollection *collection = NULL;
+
+      if (!request_session_username(config, request, &session_username)) {
+        g_free(slug);
+        set_redirect_response(response, 303, "/admin/login");
+        return TRUE;
+      }
+
+      if (config != NULL &&
+          philatelist_collection_get_by_slug(config, slug, &collection, &error) &&
+          collection != NULL) {
+        set_html_response(response,
+                          200,
+                          philatelist_render_admin_collection_edit_form(collection,
+                                                                        NULL,
+                                                                        request_cookie_value(request, "philatelist_session")));
+        philatelist_collection_free(collection);
+      } else {
+        g_clear_error(&error);
+        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      }
+
+      g_free(session_username);
+      g_free(slug);
+      return TRUE;
+    }
+
+    if (g_str_has_prefix(request->path, "/admin/collections/") &&
         g_str_has_suffix(request->path, "/stamps/new")) {
       const gchar *slug_start = request->path + strlen("/admin/collections/");
       gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/stamps/new");
@@ -734,6 +766,150 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     g_free(username);
     g_free(password);
     g_free(session_token);
+    return TRUE;
+  }
+
+  if (g_strcmp0(request->method, "POST") == 0 &&
+      g_str_has_prefix(request->path, "/admin/collections/") &&
+      g_str_has_suffix(request->path, "/update")) {
+    const gchar *slug_start = request->path + strlen("/admin/collections/");
+    gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/update");
+    gchar *current_slug = g_strndup(slug_start, slug_length);
+    gchar *new_slug = NULL;
+    gchar *title = NULL;
+    gchar *description = NULL;
+    gboolean updated = FALSE;
+    PhilatelistCollection *collection = NULL;
+
+    if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
+      g_free(current_slug);
+      set_redirect_response(response, 303, "/admin/login");
+      return TRUE;
+    }
+
+    if (!request_csrf_token_matches_session(request, csrf_token)) {
+      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      g_free(session_username);
+      g_free(csrf_token);
+      g_free(current_slug);
+      return TRUE;
+    }
+
+    new_slug = request_form_value(request, "slug");
+    title = request_form_value(request, "title");
+    description = request_form_value(request, "description");
+
+    if (config != NULL &&
+        philatelist_collection_get_by_slug(config, current_slug, &collection, &error) &&
+        collection != NULL &&
+        new_slug != NULL &&
+        title != NULL &&
+        philatelist_collection_update(config,
+                                      current_slug,
+                                      new_slug,
+                                      title,
+                                      description != NULL ? description : "",
+                                      request_checkbox_enabled(request, "is_public"),
+                                      &updated,
+                                      &error) &&
+        updated) {
+      set_redirect_response(response, 303, "/admin");
+    } else {
+      const gchar *message = error != NULL ? error->message : "invalid collection";
+      if (collection == NULL && config != NULL) {
+        g_clear_error(&error);
+        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      } else {
+        if (collection != NULL) {
+          g_free(collection->slug);
+          collection->slug = g_strdup(new_slug != NULL ? new_slug : "");
+          g_free(collection->title);
+          collection->title = g_strdup(title != NULL ? title : "");
+          g_free(collection->description);
+          collection->description = g_strdup(description != NULL ? description : "");
+          collection->is_public = request_checkbox_enabled(request, "is_public");
+        }
+        set_html_response(response,
+                          error != NULL &&
+                          g_error_matches(error, PHILATELIST_COLLECTION_ERROR, PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS)
+                            ? 409
+                            : 400,
+                          philatelist_render_admin_collection_edit_form(collection,
+                                                                        message,
+                                                                        csrf_token));
+        g_clear_error(&error);
+      }
+    }
+
+    philatelist_collection_free(collection);
+    g_free(session_username);
+    g_free(csrf_token);
+    g_free(current_slug);
+    g_free(new_slug);
+    g_free(title);
+    g_free(description);
+    return TRUE;
+  }
+
+  if (g_strcmp0(request->method, "POST") == 0 &&
+      g_str_has_prefix(request->path, "/admin/collections/") &&
+      g_str_has_suffix(request->path, "/delete")) {
+    const gchar *slug_start = request->path + strlen("/admin/collections/");
+    gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/delete");
+    gchar *slug = g_strndup(slug_start, slug_length);
+    PhilatelistCollection *collection = NULL;
+    GPtrArray *stamps = NULL;
+    gboolean deleted = FALSE;
+
+    if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
+      g_free(slug);
+      set_redirect_response(response, 303, "/admin/login");
+      return TRUE;
+    }
+
+    if (!request_csrf_token_matches_session(request, csrf_token)) {
+      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      g_free(session_username);
+      g_free(csrf_token);
+      g_free(slug);
+      return TRUE;
+    }
+
+    if (config != NULL &&
+        philatelist_collection_get_by_slug(config, slug, &collection, &error) &&
+        collection != NULL) {
+      stamps = philatelist_stamp_list_for_collection(config, collection->id, &error);
+      g_clear_error(&error);
+    } else {
+      g_clear_error(&error);
+    }
+
+    if (!philatelist_collection_delete(config, slug, &deleted, &error)) {
+      g_clear_error(&error);
+      set_html_response(response, 500, g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>"));
+    } else {
+      if (deleted && stamps != NULL) {
+        for (guint i = 0; i < stamps->len; i++) {
+          PhilatelistStamp *stamp = g_ptr_array_index(stamps, i);
+          if (stamp != NULL && stamp->image_path != NULL && stamp->image_path[0] != '\0') {
+            gchar *absolute_path = philatelist_storage_absolute_path(config, stamp->image_path);
+            if (absolute_path != NULL) {
+              g_remove(absolute_path);
+              g_free(absolute_path);
+            }
+          }
+        }
+      }
+      set_redirect_response(response, 303, "/admin");
+    }
+
+    if (stamps != NULL) {
+      g_ptr_array_unref(stamps);
+    }
+    philatelist_collection_free(collection);
+    g_free(session_username);
+    g_free(csrf_token);
+    g_free(slug);
     return TRUE;
   }
 

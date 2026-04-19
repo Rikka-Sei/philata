@@ -37,6 +37,20 @@ gboolean philatelist_collection_create(const PhilatelistConfig *config,
                                        gint64 *collection_id,
                                        GError **error);
 
+gboolean philatelist_collection_update(const PhilatelistConfig *config,
+                                       const gchar *current_slug,
+                                       const gchar *new_slug,
+                                       const gchar *title,
+                                       const gchar *description,
+                                       gboolean is_public,
+                                       gboolean *updated,
+                                       GError **error);
+
+gboolean philatelist_collection_delete(const PhilatelistConfig *config,
+                                       const gchar *slug,
+                                       gboolean *deleted,
+                                       GError **error);
+
 GPtrArray *philatelist_collection_list_public(const PhilatelistConfig *config,
                                               GError **error);
 

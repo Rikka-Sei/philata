@@ -483,6 +483,10 @@ philatelist_render_admin_collection_form(const gchar *error_message,
                                              philatelist_template_value_new_string(error_message != NULL ? error_message : ""));
   philatelist_template_value_object_set_take(page, "csrf_token",
                                              philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  philatelist_template_value_object_set_take(page, "form_action",
+                                             philatelist_template_value_new_string("/admin/collections"));
+  philatelist_template_value_object_set_take(page, "submit_label",
+                                             philatelist_template_value_new_string("创建"));
   philatelist_template_value_object_set_take(form, "slug",
                                              philatelist_template_value_new_string(slug != NULL ? slug : ""));
   philatelist_template_value_object_set_take(form, "title",
@@ -499,6 +503,53 @@ philatelist_render_admin_collection_form(const gchar *error_message,
                                        NULL,
                                        PHILATELIST_TEMPLATE_ESCAPE_HTML,
                                        "<!DOCTYPE html><html><body><form action=\"/admin/collections\" method=\"post\"></form></body></html>");
+}
+
+gchar *
+philatelist_render_admin_collection_edit_form(const PhilatelistCollection *collection,
+                                              const gchar *error_message,
+                                              const gchar *csrf_token)
+{
+  gchar *form_action = NULL;
+  PhilatelistTemplateValue *context = build_base_context("Edit Collection",
+                                                         "编辑收藏",
+                                                         "修改收藏信息。");
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+  PhilatelistTemplateValue *form = philatelist_template_value_new_object();
+
+  form_action = g_strdup_printf("/admin/collections/%s/update",
+                                collection != NULL && collection->slug != NULL ? collection->slug : "");
+  philatelist_template_value_object_set_take(page, "title",
+                                             philatelist_template_value_new_string("Edit Collection"));
+  philatelist_template_value_object_set_take(page, "heading",
+                                             philatelist_template_value_new_string("编辑收藏"));
+  philatelist_template_value_object_set_take(page, "summary",
+                                             philatelist_template_value_new_string("修改收藏信息。"));
+  philatelist_template_value_object_set_take(page, "error_message",
+                                             philatelist_template_value_new_string(error_message != NULL ? error_message : ""));
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  philatelist_template_value_object_set_take(page, "form_action",
+                                             philatelist_template_value_new_string(form_action));
+  philatelist_template_value_object_set_take(page, "submit_label",
+                                             philatelist_template_value_new_string("保存修改"));
+  philatelist_template_value_object_set_take(form, "slug",
+                                             philatelist_template_value_new_string(collection != NULL ? collection->slug : ""));
+  philatelist_template_value_object_set_take(form, "title",
+                                             philatelist_template_value_new_string(collection != NULL ? collection->title : ""));
+  philatelist_template_value_object_set_take(form, "description",
+                                             philatelist_template_value_new_string(collection != NULL ? collection->description : ""));
+  philatelist_template_value_object_set_take(form, "is_public",
+                                             philatelist_template_value_new_bool(collection != NULL && collection->is_public));
+  philatelist_template_value_object_set_take(page, "form", form);
+  philatelist_template_value_object_set_take(context, "page", page);
+  g_free(form_action);
+
+  return render_template_with_fallback("admin/collection_form.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><form method=\"post\"></form></body></html>");
 }
 
 gchar *
