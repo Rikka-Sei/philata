@@ -339,3 +339,43 @@ philatelist_session_validate(const PhilatelistConfig *config,
   philatelist_orm_close(orm);
   return ok;
 }
+
+gboolean
+philatelist_session_revoke(const PhilatelistConfig *config,
+                           const gchar *session_token,
+                           GError **error)
+{
+  PhilatelistOrm *orm = NULL;
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  gint changed = -1;
+
+  if (!validate_token_format(session_token, error)) {
+    return FALSE;
+  }
+
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
+    return FALSE;
+  }
+
+  /* 登出时即使 token 已经失效或不存在，也不应把它当作服务端错误。 */
+  stmt = philatelist_orm_parse_statement(orm,
+                                         "DELETE FROM admin_sessions WHERE session_token = ##session_token::gchararray",
+                                         &params,
+                                         error);
+  if (stmt != NULL &&
+      gda_set_set_holder_value(params, error, "session_token", session_token, NULL)) {
+    changed = philatelist_orm_statement_execute_non_select(orm, stmt, params, error);
+  }
+
+  if (params != NULL) {
+    g_object_unref(params);
+  }
+  if (stmt != NULL) {
+    g_object_unref(stmt);
+  }
+  philatelist_orm_close(orm);
+
+  return philatelist_orm_non_select_succeeded(changed);
+}

@@ -3,6 +3,7 @@
   <h2>新建收藏</h2>
 [% if page.error_message %]  <p>[[ page.error_message ]]</p>
 [% endif %]  <form action="/admin/collections" method="post">
+    <input type="hidden" name="csrf_token" value="[[ page.csrf_token ]]">
     <label>Slug<input type="text" name="slug" value="[[ page.form.slug ]]"></label>
     <label>标题<input type="text" name="title" value="[[ page.form.title ]]"></label>
     <label>描述<textarea name="description">[[ page.form.description ]]</textarea></label>

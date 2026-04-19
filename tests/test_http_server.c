@@ -242,6 +242,8 @@ test_allows_admin_page_with_valid_session_cookie(void)
   g_assert_true(philatelist_http_dispatch_request(&config, &admin_request, &admin_response));
   g_assert_cmpuint(admin_response.status_code, ==, 200);
   g_assert_nonnull(g_strstr_len(admin_response.body, -1, "Admin"));
+  g_assert_nonnull(g_strstr_len(admin_response.body, -1, "csrf_token"));
+  g_assert_nonnull(g_strstr_len(admin_response.body, -1, "/admin/logout"));
 
   g_strfreev(parts);
   g_free(cookie_value);
@@ -249,6 +251,128 @@ test_allows_admin_page_with_valid_session_cookie(void)
   clear_request(&admin_request);
   philatelist_http_response_clear(&login_response);
   philatelist_http_response_clear(&admin_response);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_rejects_admin_collection_create_without_csrf(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-csrf-missing.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest create_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse create_response = { 0 };
+  gchar *cookie_value = NULL;
+  gchar **parts = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  g_assert_nonnull(cookie_value);
+  parts = g_strsplit(cookie_value, ";", 2);
+
+  init_request(&create_request, "POST", "/admin/collections");
+  g_hash_table_insert(create_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(parts[0] + strlen("philatelist_session=")));
+  g_hash_table_insert(create_request.form_fields, g_strdup("slug"), g_strdup("china-1900"));
+  g_hash_table_insert(create_request.form_fields, g_strdup("title"), g_strdup("China 1900"));
+  g_hash_table_insert(create_request.form_fields, g_strdup("description"), g_strdup("csrf missing"));
+  g_hash_table_insert(create_request.form_fields, g_strdup("is_public"), g_strdup("1"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &create_request, &create_response));
+  g_assert_cmpuint(create_response.status_code, ==, 403);
+
+  clear_request(&login_request);
+  clear_request(&create_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&create_response);
+  g_strfreev(parts);
+  g_free(cookie_value);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_logout_revokes_session_cookie(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-logout.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest logout_request = { 0 };
+  PhilatelistHttpRequest admin_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse logout_response = { 0 };
+  PhilatelistHttpResponse admin_response = { 0 };
+  gchar *cookie_value = NULL;
+  gchar **parts = NULL;
+  const gchar *expired_cookie = NULL;
+  const gchar *token = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  g_assert_nonnull(cookie_value);
+  parts = g_strsplit(cookie_value, ";", 2);
+  token = parts[0] + strlen("philatelist_session=");
+
+  init_request(&logout_request, "POST", "/admin/logout");
+  g_hash_table_insert(logout_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(token));
+  g_hash_table_insert(logout_request.form_fields,
+                      g_strdup("csrf_token"),
+                      g_strdup(token));
+  g_assert_true(philatelist_http_dispatch_request(&config, &logout_request, &logout_response));
+  g_assert_cmpuint(logout_response.status_code, ==, 303);
+  g_assert_cmpstr(g_hash_table_lookup(logout_response.headers, "Location"), ==, "/admin/login");
+  expired_cookie = g_hash_table_lookup(logout_response.headers, "Set-Cookie");
+  g_assert_nonnull(expired_cookie);
+  g_assert_nonnull(g_strstr_len(expired_cookie, -1, "Max-Age=0"));
+
+  init_request(&admin_request, "GET", "/admin");
+  g_hash_table_insert(admin_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(token));
+  g_assert_true(philatelist_http_dispatch_request(&config, &admin_request, &admin_response));
+  g_assert_cmpuint(admin_response.status_code, ==, 303);
+  g_assert_cmpstr(g_hash_table_lookup(admin_response.headers, "Location"), ==, "/admin/login");
+
+  clear_request(&login_request);
+  clear_request(&logout_request);
+  clear_request(&admin_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&logout_response);
+  philatelist_http_response_clear(&admin_response);
+  g_strfreev(parts);
+  g_free(cookie_value);
   clear_inline_config(&config);
   g_assert_cmpint(g_remove(db_path), ==, 0);
   g_free(db_path);
@@ -300,6 +424,9 @@ test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
   g_hash_table_insert(create_request.cookies,
                       g_strdup("philatelist_session"),
                       g_strdup(parts[0] + strlen("philatelist_session=")));
+  g_hash_table_insert(create_request.form_fields,
+                      g_strdup("csrf_token"),
+                      g_strdup(parts[0] + strlen("philatelist_session=")));
   g_hash_table_insert(create_request.form_fields, g_strdup("slug"), g_strdup("china-1897"));
   g_hash_table_insert(create_request.form_fields, g_strdup("title"), g_strdup("China 1897"));
   g_hash_table_insert(create_request.form_fields, g_strdup("description"), g_strdup("First public collection"));
@@ -311,6 +438,9 @@ test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
   init_request(&create_stamp_request, "POST", "/admin/stamps");
   g_hash_table_insert(create_stamp_request.cookies,
                       g_strdup("philatelist_session"),
+                      g_strdup(parts[0] + strlen("philatelist_session=")));
+  g_hash_table_insert(create_stamp_request.form_fields,
+                      g_strdup("csrf_token"),
                       g_strdup(parts[0] + strlen("philatelist_session=")));
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("collection_slug"), g_strdup("china-1897"));
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("title"), g_strdup("Red Revenue"));
@@ -328,6 +458,9 @@ test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
   init_request(&create_tag_request, "POST", "/admin/stamps/1/tags");
   g_hash_table_insert(create_tag_request.cookies,
                       g_strdup("philatelist_session"),
+                      g_strdup(parts[0] + strlen("philatelist_session=")));
+  g_hash_table_insert(create_tag_request.form_fields,
+                      g_strdup("csrf_token"),
                       g_strdup(parts[0] + strlen("philatelist_session=")));
   g_hash_table_insert(create_tag_request.form_fields, g_strdup("category"), g_strdup("region"));
   g_hash_table_insert(create_tag_request.form_fields, g_strdup("value"), g_strdup("china"));
@@ -461,6 +594,10 @@ main(int argc, char **argv)
                   test_requires_session_cookie_for_admin_page);
   g_test_add_func("/http/dispatch/allows-admin-page-with-valid-session-cookie",
                   test_allows_admin_page_with_valid_session_cookie);
+  g_test_add_func("/http/dispatch/rejects-admin-collection-create-without-csrf",
+                  test_rejects_admin_collection_create_without_csrf);
+  g_test_add_func("/http/dispatch/logout-revokes-session-cookie",
+                  test_logout_revokes_session_cookie);
   g_test_add_func("/http/dispatch/admin-can-create-collection-and-stamp-and-public-pages-show-them",
                   test_admin_can_create_collection_and_stamp_and_public_pages_show_them);
   g_test_add_func("/http/dispatch/search-returns-public-matches",

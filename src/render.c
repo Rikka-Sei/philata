@@ -129,6 +129,35 @@ build_base_context(const gchar *title,
 }
 
 static PhilatelistTemplateValue *
+build_base_context_with_page(const gchar *title,
+                             const gchar *heading,
+                             const gchar *summary,
+                             PhilatelistTemplateValue **page_out)
+{
+  PhilatelistTemplateValue *root = philatelist_template_value_new_object();
+  PhilatelistTemplateValue *site = philatelist_template_value_new_object();
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(site, "title",
+                                             philatelist_template_value_new_string("Philatelist"));
+  philatelist_template_value_object_set_take(root, "site", site);
+  philatelist_template_value_object_set_take(root, "nav_items", build_nav_items());
+  philatelist_template_value_object_set_take(page, "title",
+                                             philatelist_template_value_new_string(title));
+  philatelist_template_value_object_set_take(page, "heading",
+                                             philatelist_template_value_new_string(heading));
+  philatelist_template_value_object_set_take(page, "summary",
+                                             philatelist_template_value_new_string(summary));
+  philatelist_template_value_object_set_take(root, "page", page);
+
+  if (page_out != NULL) {
+    *page_out = page;
+  }
+
+  return root;
+}
+
+static PhilatelistTemplateValue *
 build_collection_value(const PhilatelistCollection *collection)
 {
   PhilatelistTemplateValue *value = philatelist_template_value_new_object();
@@ -409,11 +438,17 @@ philatelist_render_admin_login(void)
 }
 
 gchar *
-philatelist_render_admin_dashboard(const GPtrArray *collections)
+philatelist_render_admin_dashboard(const GPtrArray *collections,
+                                   const gchar *csrf_token)
 {
-  PhilatelistTemplateValue *context = build_base_context("Admin",
-                                                         "管理面板",
-                                                         "管理收藏与内容。");
+  PhilatelistTemplateValue *page = NULL;
+  PhilatelistTemplateValue *context = build_base_context_with_page("Admin",
+                                                                   "管理面板",
+                                                                   "管理收藏与内容。",
+                                                                   &page);
+
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
   philatelist_template_value_object_set_take(context, "collections",
                                              build_collection_list_value(collections));
 
@@ -429,7 +464,8 @@ philatelist_render_admin_collection_form(const gchar *error_message,
                                          const gchar *slug,
                                          const gchar *title,
                                          const gchar *description,
-                                         gboolean is_public)
+                                         gboolean is_public,
+                                         const gchar *csrf_token)
 {
   PhilatelistTemplateValue *context = build_base_context("New Collection",
                                                          "新建收藏",
@@ -445,6 +481,8 @@ philatelist_render_admin_collection_form(const gchar *error_message,
                                              philatelist_template_value_new_string("创建一个新的收藏。"));
   philatelist_template_value_object_set_take(page, "error_message",
                                              philatelist_template_value_new_string(error_message != NULL ? error_message : ""));
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
   philatelist_template_value_object_set_take(form, "slug",
                                              philatelist_template_value_new_string(slug != NULL ? slug : ""));
   philatelist_template_value_object_set_take(form, "title",
@@ -468,7 +506,8 @@ philatelist_render_admin_stamp_form(const PhilatelistCollection *collection,
                                     const gchar *error_message,
                                     const gchar *title,
                                     const gchar *description,
-                                    const gchar *image_path)
+                                    const gchar *image_path,
+                                    const gchar *csrf_token)
 {
   PhilatelistTemplateValue *context = build_base_context("New Stamp",
                                                          "新建邮票",
@@ -484,6 +523,8 @@ philatelist_render_admin_stamp_form(const PhilatelistCollection *collection,
                                              philatelist_template_value_new_string("为收藏创建邮票。"));
   philatelist_template_value_object_set_take(page, "error_message",
                                              philatelist_template_value_new_string(error_message != NULL ? error_message : ""));
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
   philatelist_template_value_object_set_take(form, "title",
                                              philatelist_template_value_new_string(title != NULL ? title : ""));
   philatelist_template_value_object_set_take(form, "description",
@@ -506,7 +547,8 @@ gchar *
 philatelist_render_admin_tag_form(const PhilatelistStamp *stamp,
                                   const gchar *error_message,
                                   const gchar *category,
-                                  const gchar *value)
+                                  const gchar *value,
+                                  const gchar *csrf_token)
 {
   PhilatelistTemplateValue *context = build_base_context("New Tag",
                                                          "新建标签",
@@ -522,6 +564,8 @@ philatelist_render_admin_tag_form(const PhilatelistStamp *stamp,
                                              philatelist_template_value_new_string("为邮票添加标签。"));
   philatelist_template_value_object_set_take(page, "error_message",
                                              philatelist_template_value_new_string(error_message != NULL ? error_message : ""));
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
   philatelist_template_value_object_set_take(form, "category",
                                              philatelist_template_value_new_string(category != NULL ? category : ""));
   philatelist_template_value_object_set_take(form, "value",

@@ -24,21 +24,25 @@ gchar *philatelist_render_collection_detail(const PhilatelistCollection *collect
 gchar *philatelist_render_collection_detail_with_stamps(const PhilatelistCollection *collection,
                                                         const GPtrArray *stamps);
 gchar *philatelist_render_admin_login(void);
-gchar *philatelist_render_admin_dashboard(const GPtrArray *collections);
+gchar *philatelist_render_admin_dashboard(const GPtrArray *collections,
+                                          const gchar *csrf_token);
 gchar *philatelist_render_admin_collection_form(const gchar *error_message,
                                                 const gchar *slug,
                                                 const gchar *title,
                                                 const gchar *description,
-                                                gboolean is_public);
+                                                gboolean is_public,
+                                                const gchar *csrf_token);
 gchar *philatelist_render_admin_stamp_form(const PhilatelistCollection *collection,
                                            const gchar *error_message,
                                            const gchar *title,
                                            const gchar *description,
-                                           const gchar *image_path);
+                                           const gchar *image_path,
+                                           const gchar *csrf_token);
 gchar *philatelist_render_admin_tag_form(const PhilatelistStamp *stamp,
                                          const gchar *error_message,
                                          const gchar *category,
-                                         const gchar *value);
+                                         const gchar *value,
+                                         const gchar *csrf_token);
 gchar *philatelist_render_tag_listing(const GPtrArray *tags);
 gchar *philatelist_render_tag_detail(const PhilatelistTag *tag,
                                      const GPtrArray *stamps);

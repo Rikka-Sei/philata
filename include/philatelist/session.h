@@ -26,6 +26,10 @@ gboolean philatelist_session_validate(const PhilatelistConfig *config,
                                       gchar **username,
                                       GError **error);
 
+gboolean philatelist_session_revoke(const PhilatelistConfig *config,
+                                    const gchar *session_token,
+                                    GError **error);
+
 G_END_DECLS
 
 #endif
