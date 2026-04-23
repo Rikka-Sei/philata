@@ -623,6 +623,59 @@ philatelist_render_admin_collection_history(const PhilatelistCollection *collect
 }
 
 gchar *
+philatelist_render_admin_share_form(const PhilatelistCollection *collection,
+                                    const gchar *error_message,
+                                    const gchar *csrf_token)
+{
+  PhilatelistTemplateValue *context = build_base_context("New Share Link",
+                                                         "创建分享链接",
+                                                         "为收藏生成密码保护分享。");
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(page, "title",
+                                             philatelist_template_value_new_string("New Share Link"));
+  philatelist_template_value_object_set_take(page, "heading",
+                                             philatelist_template_value_new_string("创建分享链接"));
+  philatelist_template_value_object_set_take(page, "summary",
+                                             philatelist_template_value_new_string("为收藏生成密码保护分享。"));
+  philatelist_template_value_object_set_take(page, "error_message",
+                                             philatelist_template_value_new_string(error_message != NULL ? error_message : ""));
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  philatelist_template_value_object_set_take(context, "page", page);
+  philatelist_template_value_object_set_take(context, "collection",
+                                             build_collection_value(collection));
+
+  return render_template_with_fallback("admin/share_form.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><form method=\"post\"></form></body></html>");
+}
+
+gchar *
+philatelist_render_admin_share_created(const PhilatelistCollection *collection,
+                                       const gchar *share_path)
+{
+  PhilatelistTemplateValue *context = build_base_context("Share Link Created",
+                                                         "分享链接已创建",
+                                                         "复制链接并发送给查看者。");
+  PhilatelistTemplateValue *share = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(share, "path",
+                                             philatelist_template_value_new_string(share_path != NULL ? share_path : ""));
+  philatelist_template_value_object_set_take(context, "share", share);
+  philatelist_template_value_object_set_take(context, "collection",
+                                             build_collection_value(collection));
+
+  return render_template_with_fallback("admin/share_created.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><p>share created</p></body></html>");
+}
+
+gchar *
 philatelist_render_admin_stamp_form(const PhilatelistCollection *collection,
                                     const gchar *error_message,
                                     const gchar *title,
@@ -827,6 +880,49 @@ philatelist_render_stamp_detail(const PhilatelistCollection *collection,
                                        NULL,
                                        PHILATELIST_TEMPLATE_ESCAPE_HTML,
                                        "<!DOCTYPE html><html><body><h1>Stamp</h1></body></html>");
+}
+
+gchar *
+philatelist_render_share_password_form(const gchar *share_path,
+                                       const gchar *error_message)
+{
+  PhilatelistTemplateValue *context = build_base_context("Shared Collection",
+                                                         "输入分享密码",
+                                                         "输入密码以查看分享内容。");
+  PhilatelistTemplateValue *share = philatelist_template_value_new_object();
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(page, "error_message",
+                                             philatelist_template_value_new_string(error_message != NULL ? error_message : ""));
+  philatelist_template_value_object_set_take(context, "page", page);
+  philatelist_template_value_object_set_take(share, "path",
+                                             philatelist_template_value_new_string(share_path != NULL ? share_path : ""));
+  philatelist_template_value_object_set_take(context, "share", share);
+
+  return render_template_with_fallback("public/share_password.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><form method=\"post\"></form></body></html>");
+}
+
+gchar *
+philatelist_render_shared_collection_detail(const PhilatelistCollection *collection,
+                                            const GPtrArray *stamps)
+{
+  PhilatelistTemplateValue *context = build_base_context(collection != NULL ? collection->title : "Shared Collection",
+                                                         collection != NULL ? collection->title : "Shared Collection",
+                                                         collection != NULL ? collection->description : "");
+  philatelist_template_value_object_set_take(context, "collection",
+                                             build_collection_value(collection));
+  philatelist_template_value_object_set_take(context, "stamps",
+                                             build_stamp_list_value(stamps));
+
+  return render_template_with_fallback("public/shared_collection.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>Shared Collection</h1></body></html>");
 }
 
 gchar *

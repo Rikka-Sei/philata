@@ -5,7 +5,7 @@
 #include "philatelist/collection.h"
 #include "philatelist/migrate.h"
 #include "philatelist/http_server.h"
-#include "philatelist/collection.h"
+#include "philatelist/share.h"
 #include "philatelist/stamp.h"
 #include "philatelist/storage.h"
 #include "philatelist/tag.h"
@@ -78,6 +78,134 @@ clear_request(PhilatelistHttpRequest *request)
   if (request->file_fields != NULL) {
     g_hash_table_unref(request->file_fields);
   }
+}
+
+static void
+test_admin_can_create_password_protected_share_link(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-share-create.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest share_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse share_response = { 0 };
+  gchar *cookie_value = NULL;
+  gchar **parts = NULL;
+  const gchar *token = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "private-album",
+                                              "Private Album",
+                                              "Share only",
+                                              FALSE,
+                                              NULL,
+                                              &error));
+  g_assert_no_error(error);
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  g_assert_nonnull(cookie_value);
+  parts = g_strsplit(cookie_value, ";", 2);
+  token = parts[0] + strlen("philatelist_session=");
+
+  init_request(&share_request, "POST", "/admin/collections/private-album/shares");
+  g_hash_table_insert(share_request.cookies,
+                      g_strdup("philatelist_session"),
+                      g_strdup(token));
+  g_hash_table_insert(share_request.form_fields, g_strdup("csrf_token"), g_strdup(token));
+  g_hash_table_insert(share_request.form_fields, g_strdup("password"), g_strdup("share-password-123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &share_request, &share_response));
+  g_assert_cmpuint(share_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(share_response.body, -1, "/share/"));
+
+  clear_request(&login_request);
+  clear_request(&share_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&share_response);
+  g_strfreev(parts);
+  g_free(cookie_value);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_share_password_form_and_unlock_private_collection(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-share-open.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest form_request = { 0 };
+  PhilatelistHttpRequest unlock_request = { 0 };
+  PhilatelistHttpResponse form_response = { 0 };
+  PhilatelistHttpResponse unlock_response = { 0 };
+  gint64 collection_id = 0;
+  gchar *share_token = NULL;
+  gchar *share_path = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "private-album",
+                                              "Private Album",
+                                              "Hidden collection",
+                                              FALSE,
+                                              &collection_id,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_stamp_create(&config,
+                                         collection_id,
+                                         "Hidden Stamp",
+                                         "Only via share",
+                                         "",
+                                         NULL,
+                                         &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_share_create_collection_link(&config,
+                                                         collection_id,
+                                                         "share-password-123",
+                                                         &share_token,
+                                                         &error));
+  g_assert_no_error(error);
+  share_path = g_strdup_printf("/share/%s", share_token);
+
+  init_request(&form_request, "GET", share_path);
+  g_assert_true(philatelist_http_dispatch_request(&config, &form_request, &form_response));
+  g_assert_cmpuint(form_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(form_response.body, -1, "name=\"password\""));
+
+  init_request(&unlock_request, "POST", share_path);
+  g_hash_table_insert(unlock_request.form_fields, g_strdup("password"), g_strdup("share-password-123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &unlock_request, &unlock_response));
+  g_assert_cmpuint(unlock_response.status_code, ==, 200);
+  g_assert_nonnull(g_strstr_len(unlock_response.body, -1, "Private Album"));
+  g_assert_nonnull(g_strstr_len(unlock_response.body, -1, "Hidden Stamp"));
+
+  clear_request(&form_request);
+  clear_request(&unlock_request);
+  philatelist_http_response_clear(&form_response);
+  philatelist_http_response_clear(&unlock_response);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(share_token);
+  g_free(share_path);
+  g_free(db_path);
+  g_free(migration_dir);
 }
 
 static void
@@ -856,6 +984,10 @@ main(int argc, char **argv)
   g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
 
   g_test_add_func("/http/dispatch/public-homepage", test_dispatches_public_homepage);
+  g_test_add_func("/http/dispatch/admin-can-create-password-protected-share-link",
+                  test_admin_can_create_password_protected_share_link);
+  g_test_add_func("/http/dispatch/share-password-form-and-unlock-private-collection",
+                  test_share_password_form_and_unlock_private_collection);
   g_test_add_func("/http/dispatch/admin-login-form", test_dispatches_admin_login_form);
   g_test_add_func("/http/dispatch/rejects-invalid-admin-login-post",
                   test_rejects_invalid_admin_login_post);

@@ -8,6 +8,8 @@ BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/admin/collection_history.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/dashboard.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/login.html.tpl \
+	$(top_srcdir)/templates/builtin/admin/share_created.html.tpl \
+	$(top_srcdir)/templates/builtin/admin/share_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/stamp_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/tag_form.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/footer.html.tpl \
@@ -26,6 +28,8 @@ BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/public/tags.html.tpl \
 	$(top_srcdir)/templates/builtin/public/search.gmi.tpl \
 	$(top_srcdir)/templates/builtin/public/search.html.tpl \
+	$(top_srcdir)/templates/builtin/public/share_password.html.tpl \
+	$(top_srcdir)/templates/builtin/public/shared_collection.html.tpl \
 	$(top_srcdir)/templates/builtin/public/stamps.gmi.tpl
 
 BUILT_SOURCES = templates_builtin.c
@@ -52,6 +56,7 @@ libphilatelist_la_SOURCES = \
 	render.c \
 	routes.c \
 	search.c \
+	share.c \
 	session.c \
 	stamp.c \
 	storage.c \
@@ -72,6 +77,7 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/render.h \
 	$(top_srcdir)/include/philatelist/routes.h \
 	$(top_srcdir)/include/philatelist/search.h \
+	$(top_srcdir)/include/philatelist/share.h \
 	$(top_srcdir)/include/philatelist/session.h \
 	$(top_srcdir)/include/philatelist/stamp.h \
 	$(top_srcdir)/include/philatelist/storage.h \

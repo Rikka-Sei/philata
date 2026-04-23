@@ -1,0 +1,119 @@
+#include <glib.h>
+#include <glib/gstdio.h>
+
+#include "philatelist/collection.h"
+#include "philatelist/migrate.h"
+#include "philatelist/share.h"
+
+static void
+init_sqlite_config(PhilatelistConfig *config,
+                   const gchar *db_path,
+                   const gchar *migration_dir)
+{
+  memset(config, 0, sizeof(*config));
+  config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config->sqlite_path = g_strdup(db_path);
+  config->migration_dir = g_strdup(migration_dir);
+  config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
+  config->template_compiled_cache_enabled = TRUE;
+  config->template_render_cache_enabled = TRUE;
+  config->template_render_cache_entries = 16;
+  config->template_render_cache_ttl_sec = 60;
+}
+
+static void
+clear_inline_config(PhilatelistConfig *config)
+{
+  g_free(config->sqlite_path);
+  g_free(config->migration_dir);
+  if (config->template_system_dirs != NULL) {
+    g_ptr_array_unref(config->template_system_dirs);
+  }
+}
+
+static gchar *
+project_migrations_dir(void)
+{
+  gchar *cwd = g_get_current_dir();
+  gchar *dir = g_canonicalize_filename("../migrations", cwd);
+  g_free(cwd);
+  return dir;
+}
+
+static void
+test_create_and_authenticate_collection_share_link(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-share-link.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  gint64 collection_id = 0;
+  gint64 resolved_collection_id = 0;
+  gchar *share_token = NULL;
+  gboolean authenticated = FALSE;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "private-album",
+                                              "Private Album",
+                                              "Only via share",
+                                              FALSE,
+                                              &collection_id,
+                                              &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_share_create_collection_link(&config,
+                                                         collection_id,
+                                                         "share-password-123",
+                                                         &share_token,
+                                                         &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(share_token);
+
+  g_assert_true(philatelist_share_lookup_collection_id(&config, share_token, &resolved_collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_cmpint(resolved_collection_id, ==, collection_id);
+
+  g_assert_true(philatelist_share_authenticate_collection_link(&config,
+                                                               share_token,
+                                                               "share-password-123",
+                                                               &authenticated,
+                                                               &resolved_collection_id,
+                                                               &error));
+  g_assert_no_error(error);
+  g_assert_true(authenticated);
+  g_assert_cmpint(resolved_collection_id, ==, collection_id);
+
+  authenticated = TRUE;
+  resolved_collection_id = 0;
+  g_assert_true(philatelist_share_authenticate_collection_link(&config,
+                                                               share_token,
+                                                               "wrong-password",
+                                                               &authenticated,
+                                                               &resolved_collection_id,
+                                                               &error));
+  g_assert_no_error(error);
+  g_assert_false(authenticated);
+  g_assert_cmpint(resolved_collection_id, ==, collection_id);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(share_token);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+int
+main(int argc, char **argv)
+{
+  g_test_init(&argc, &argv, NULL);
+  g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
+
+  g_test_add_func("/share/create-and-authenticate-collection-link",
+                  test_create_and_authenticate_collection_share_link);
+
+  return g_test_run();
+}

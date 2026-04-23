@@ -38,6 +38,11 @@ gchar *philatelist_render_admin_collection_edit_form(const PhilatelistCollection
 gchar *philatelist_render_admin_collection_history(const PhilatelistCollection *collection,
                                                    const GPtrArray *revisions,
                                                    const gchar *csrf_token);
+gchar *philatelist_render_admin_share_form(const PhilatelistCollection *collection,
+                                           const gchar *error_message,
+                                           const gchar *csrf_token);
+gchar *philatelist_render_admin_share_created(const PhilatelistCollection *collection,
+                                              const gchar *share_path);
 gchar *philatelist_render_admin_stamp_form(const PhilatelistCollection *collection,
                                            const gchar *error_message,
                                            const gchar *title,
@@ -61,6 +66,10 @@ gchar *philatelist_render_gemini_collection_detail_with_stamps(const Philatelist
                                                                const GPtrArray *stamps);
 gchar *philatelist_render_stamp_detail(const PhilatelistCollection *collection,
                                        const PhilatelistStamp *stamp);
+gchar *philatelist_render_share_password_form(const gchar *share_path,
+                                              const gchar *error_message);
+gchar *philatelist_render_shared_collection_detail(const PhilatelistCollection *collection,
+                                                   const GPtrArray *stamps);
 gchar *philatelist_render_gemini_stamp_detail(const PhilatelistCollection *collection,
                                               const PhilatelistStamp *stamp);
 gchar *philatelist_render_gemini_tag_listing(const GPtrArray *tags);

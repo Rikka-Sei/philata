@@ -4,6 +4,8 @@ EXTRA_DIST = \
 	templates/builtin/admin/collection_form.html.tpl \
 	templates/builtin/admin/collection_history.html.tpl \
 	templates/builtin/admin/dashboard.html.tpl \
+	templates/builtin/admin/share_created.html.tpl \
+	templates/builtin/admin/share_form.html.tpl \
 	templates/builtin/admin/stamp_form.html.tpl \
 	templates/builtin/admin/tag_form.html.tpl \
 	tools/update-clangd.sh \
@@ -25,6 +27,8 @@ EXTRA_DIST = \
 	templates/builtin/public/tags.html.tpl \
 	templates/builtin/public/search.gmi.tpl \
 	templates/builtin/public/search.html.tpl \
+	templates/builtin/public/share_password.html.tpl \
+	templates/builtin/public/shared_collection.html.tpl \
 	templates/builtin/public/stamps.gmi.tpl
 
 SUBDIRS = src tests

@@ -24,6 +24,7 @@ check_PROGRAMS = \
 	test_routes \
 	test_search \
 	test_session \
+	test_share \
 	test_stamp \
 	test_storage \
 	test_tag \
@@ -44,6 +45,7 @@ test_render_SOURCES = test_render.c
 test_routes_SOURCES = test_routes.c
 test_search_SOURCES = test_search.c
 test_session_SOURCES = test_session.c
+test_share_SOURCES = test_share.c
 test_stamp_SOURCES = test_stamp.c
 test_storage_SOURCES = test_storage.c
 test_tag_SOURCES = test_tag.c
