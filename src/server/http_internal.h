@@ -6,6 +6,13 @@
 
 void set_html_response(PhilatelistHttpResponse *r, guint code, gchar *body);
 const gchar *request_query_value(const PhilatelistHttpRequest *req, const gchar *name);
+const gchar *request_cookie_value(const PhilatelistHttpRequest *req, const gchar *name);
+gchar *request_form_value(const PhilatelistHttpRequest *req, const gchar *name);
+PhilatelistHttpUpload *request_file_value(const PhilatelistHttpRequest *req, const gchar *name);
+gboolean request_checkbox_enabled(const PhilatelistHttpRequest *req, const gchar *name);
+gboolean request_session_username(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, gchar **user);
+gboolean request_authenticated_admin(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, gchar **user, gchar **csrf);
+gboolean request_csrf_token_matches_session(const PhilatelistHttpRequest *q, const gchar *user);
 
 void philatelist_handler_homepage(const PhilatelistConfig *c, PhilatelistHttpResponse *r);
 void philatelist_handler_collections(const PhilatelistConfig *c, PhilatelistHttpResponse *r);
@@ -15,6 +22,15 @@ void philatelist_handler_tag_detail(const PhilatelistConfig *c, const Philatelis
 void philatelist_handler_collection_detail(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
 void philatelist_handler_stamp_detail(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
 void philatelist_handler_share_view(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
+
+void philatelist_handler_admin_login_get(const PhilatelistConfig *c, PhilatelistHttpResponse *r);
+void philatelist_handler_admin_dashboard(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *user);
+void philatelist_handler_admin_collection_new(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
+void philatelist_handler_admin_collection_edit(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug);
+void philatelist_handler_admin_collection_history(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug);
+void philatelist_handler_admin_share_new(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug);
+void philatelist_handler_admin_stamp_new(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug);
+void philatelist_handler_admin_tag_new(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *id_text);
 
 typedef struct {
   GHashTable *form_fields;
