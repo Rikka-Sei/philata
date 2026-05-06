@@ -32,7 +32,8 @@ check_PROGRAMS = \
 	test_storage \
 	test_tag \
 	test_template \
-	test_thumbnail
+	test_thumbnail \
+	test_sql_boundary
 
 dist_noinst_SCRIPTS = \
 	run_mariadb_integration.sh
@@ -58,3 +59,4 @@ test_storage_SOURCES = test_storage.c
 test_tag_SOURCES = test_tag.c
 test_template_SOURCES = test_template.c
 test_thumbnail_SOURCES = test_thumbnail.c
+test_sql_boundary_SOURCES = test_sql_boundary.c

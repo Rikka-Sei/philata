@@ -1,6 +1,7 @@
 #include "philatelist/collection.h"
 
 #include "collection_repo.h"
+#include "collection_repo.h"
 #include "philatelist/input.h"
 #include "philatelist/orm.h"
 
@@ -157,96 +158,49 @@ philatelist_collection_revision_free(PhilatelistCollectionRevision *revision)
 
 gboolean
 philatelist_collection_create(const PhilatelistConfig *config,
-                              const gchar *slug,
-                              const gchar *title,
-                              const gchar *description,
-                              gboolean is_public,
-                              gint64 *collection_id,
-                              GError **error)
+                              const gchar *slug, const gchar *title,
+                              const gchar *description, gboolean is_public,
+                              gint64 *collection_id, GError **error)
 {
   NormalizedCollectionInput input;
   PhilatelistOrm *orm = NULL;
-  GdaStatement *stmt = NULL;
-  GdaSet *params = NULL;
   PhilatelistCollection *existing = NULL;
-  gint changed = 0;
+  gint64 created_id = 0;
   gboolean ok = FALSE;
 
-  if (collection_id != NULL) {
-    *collection_id = 0;
-  }
-
-  if (!normalize_collection_input(slug, title, description, &input, error)) {
-    return FALSE;
-  }
+  if (collection_id != NULL) *collection_id = 0;
+  if (!normalize_collection_input(slug, title, description, &input, error)) return FALSE;
 
   orm = philatelist_orm_open(config, error);
-  if (orm == NULL) {
-    normalized_collection_input_clear(&input);
-    return FALSE;
-  }
+  if (orm == NULL) { normalized_collection_input_clear(&input); return FALSE; }
 
   if (!philatelist_collection_get_by_slug(config, input.slug, &existing, error)) {
-    philatelist_orm_close(orm);
-    normalized_collection_input_clear(&input);
-    return FALSE;
+    philatelist_orm_close(orm); normalized_collection_input_clear(&input); return FALSE;
   }
   if (existing != NULL) {
     philatelist_collection_free(existing);
-    g_set_error(error,
-                PHILATELIST_COLLECTION_ERROR,
-                PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS,
-                "collection slug already exists: %s",
-                input.slug);
-    philatelist_orm_close(orm);
-    normalized_collection_input_clear(&input);
-    return FALSE;
+    g_set_error(error, PHILATELIST_COLLECTION_ERROR, PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS,
+                "collection slug already exists: %s", input.slug);
+    philatelist_orm_close(orm); normalized_collection_input_clear(&input); return FALSE;
   }
 
-  stmt = philatelist_orm_parse_statement(orm,
-                                         "INSERT INTO collections(slug, title, description, is_public) "
-                                         "VALUES (##slug::gchararray, ##title::gchararray, ##description::gchararray, ##is_public::gint)",
-                                         &params,
-                                         error);
-  if (stmt != NULL &&
-      gda_set_set_holder_value(params, error, "slug", input.slug, NULL) &&
-      gda_set_set_holder_value(params, error, "title", input.title, NULL) &&
-      gda_set_set_holder_value(params, error, "description", input.description, NULL) &&
-      gda_set_set_holder_value(params, error, "is_public", is_public ? 1 : 0, NULL)) {
-    changed = philatelist_orm_statement_execute_non_select(orm, stmt, params, error);
-  }
+  ok = philatelist_collection_repo_create(orm, input.slug, input.title,
+                                          input.description, is_public, &created_id, error);
 
-  if (params != NULL) {
-    g_object_unref(params);
-  }
-  if (stmt != NULL) {
-    g_object_unref(stmt);
-  }
-
-  if (changed == 1) {
+  if (ok) {
     PhilatelistCollection *created = NULL;
     if (philatelist_collection_get_by_slug(config, input.slug, &created, error) && created != NULL) {
       PhilatelistOrm *record_orm = philatelist_orm_open(config, error);
-      if (record_orm != NULL) {
-        if (!philatelist_collection_repo_record_revision(record_orm, created, "create", error)) {
-          philatelist_orm_close(record_orm);
-          philatelist_collection_free(created);
-          philatelist_orm_close(orm);
-          normalized_collection_input_clear(&input);
-          return FALSE;
-        }
-        philatelist_orm_close(record_orm);
-      } else {
+      if (record_orm == NULL ||
+          !philatelist_collection_repo_record_revision(record_orm, created, "create", error)) {
+        if (record_orm) philatelist_orm_close(record_orm);
         philatelist_collection_free(created);
-        philatelist_orm_close(orm);
-        normalized_collection_input_clear(&input);
-        return FALSE;
+      } else {
+        philatelist_orm_close(record_orm);
+        if (collection_id != NULL) *collection_id = created->id;
+        philatelist_collection_free(created);
+        ok = TRUE;
       }
-      if (collection_id != NULL) {
-        *collection_id = created->id;
-      }
-      philatelist_collection_free(created);
-      ok = TRUE;
     }
   }
 
@@ -269,8 +223,6 @@ philatelist_collection_update(const PhilatelistConfig *config,
   PhilatelistCollection *existing = NULL;
   PhilatelistCollection *conflict = NULL;
   PhilatelistOrm *orm = NULL;
-  GdaStatement *stmt = NULL;
-  GdaSet *params = NULL;
   gint changed = -1;
   gchar *updated_slug = NULL;
 
@@ -317,30 +269,9 @@ philatelist_collection_update(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  stmt = philatelist_orm_parse_statement(orm,
-                                         "UPDATE collections "
-                                         "SET slug = ##slug::gchararray, "
-                                         "title = ##title::gchararray, "
-                                         "description = ##description::gchararray, "
-                                         "is_public = ##is_public::gint "
-                                         "WHERE id = ##id::gint64",
-                                         &params,
-                                         error);
-  if (stmt != NULL &&
-      gda_set_set_holder_value(params, error, "slug", input.slug, NULL) &&
-      gda_set_set_holder_value(params, error, "title", input.title, NULL) &&
-      gda_set_set_holder_value(params, error, "description", input.description, NULL) &&
-      gda_set_set_holder_value(params, error, "is_public", is_public ? 1 : 0, NULL) &&
-      gda_set_set_holder_value(params, error, "id", existing->id, NULL)) {
-    changed = philatelist_orm_statement_execute_non_select(orm, stmt, params, error);
-  }
-
-  if (params != NULL) {
-    g_object_unref(params);
-  }
-  if (stmt != NULL) {
-    g_object_unref(stmt);
-  }
+  changed = philatelist_collection_repo_update(orm, existing->id, input.slug,
+                                               input.title, input.description,
+                                               is_public, error);
   updated_slug = g_strdup(input.slug);
   philatelist_orm_close(orm);
   philatelist_collection_free(existing);
@@ -385,78 +316,35 @@ philatelist_collection_update(const PhilatelistConfig *config,
 
 gboolean
 philatelist_collection_delete(const PhilatelistConfig *config,
-                              const gchar *slug,
-                              gboolean *deleted,
-                              GError **error)
+                              const gchar *slug, gboolean *deleted, GError **error)
 {
   PhilatelistCollection *existing = NULL;
   PhilatelistOrm *orm = NULL;
   gboolean ok = FALSE;
-  const gchar *sql_delete_stamp_tags =
-    "DELETE FROM stamp_tags WHERE stamp_id IN (SELECT id FROM stamps WHERE collection_id = ##collection_id::gint64)";
-  const gchar *sql_delete_stamps =
-    "DELETE FROM stamps WHERE collection_id = ##collection_id::gint64";
-  const gchar *sql_delete_orphan_tags =
-    "DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM stamp_tags)";
-  const gchar *sql_delete_collection =
-    "DELETE FROM collections WHERE id = ##collection_id::gint64";
-  const gchar *queries_with_collection_id[] = {
-    sql_delete_stamp_tags,
-    sql_delete_stamps,
-    sql_delete_collection
-  };
 
   g_return_val_if_fail(deleted != NULL, FALSE);
   *deleted = FALSE;
 
-  if (!philatelist_collection_get_by_slug(config, slug, &existing, error)) {
-    return FALSE;
-  }
-  if (existing == NULL) {
-    return TRUE;
-  }
+  if (!philatelist_collection_get_by_slug(config, slug, &existing, error)) return FALSE;
+  if (existing == NULL) return TRUE;
 
   orm = philatelist_orm_open(config, error);
-  if (orm == NULL) {
-    philatelist_collection_free(existing);
-    return FALSE;
-  }
+  if (orm == NULL) { philatelist_collection_free(existing); return FALSE; }
 
   if (!philatelist_orm_begin(orm, error)) {
-    philatelist_orm_close(orm);
-    philatelist_collection_free(existing);
-    return FALSE;
+    philatelist_orm_close(orm); philatelist_collection_free(existing); return FALSE;
   }
 
   ok = philatelist_collection_repo_record_revision(orm, existing, "delete", error);
-  for (guint i = 0; ok && i < G_N_ELEMENTS(queries_with_collection_id); i++) {
-    GdaStatement *stmt = NULL;
-    GdaSet *params = NULL;
-
-    stmt = philatelist_orm_parse_statement(orm, queries_with_collection_id[i], &params, error);
-    if (stmt == NULL ||
-        !gda_set_set_holder_value(params, error, "collection_id", existing->id, NULL) ||
-        !philatelist_orm_non_select_succeeded(
-          philatelist_orm_statement_execute_non_select(orm, stmt, params, error))) {
-      ok = FALSE;
-    }
-
-    if (params != NULL) {
-      g_object_unref(params);
-    }
-    if (stmt != NULL) {
-      g_object_unref(stmt);
-    }
-
-    if (!ok) {
-      break;
-    }
-  }
-
-  if (ok) {
+  if (ok)
+    ok = philatelist_collection_repo_delete_stamps_and_tags(orm, existing->id, error);
+  if (ok)
     ok = philatelist_orm_non_select_succeeded(
-      philatelist_orm_execute_non_select(orm, sql_delete_orphan_tags, error));
-  }
+      philatelist_collection_repo_delete_by_id(orm, existing->id, error));
+  if (ok)
+    ok = philatelist_orm_non_select_succeeded(
+      philatelist_orm_execute_non_select(orm,
+        "DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM stamp_tags)", error));
 
   if (ok) {
     ok = philatelist_orm_commit(orm, error);
@@ -466,9 +354,7 @@ philatelist_collection_delete(const PhilatelistConfig *config,
 
   philatelist_orm_close(orm);
   philatelist_collection_free(existing);
-  if (!ok) {
-    return FALSE;
-  }
+  if (!ok) return FALSE;
 
   *deleted = TRUE;
   return TRUE;
