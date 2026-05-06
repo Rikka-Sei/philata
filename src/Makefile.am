@@ -1,7 +1,12 @@
 AM_CPPFLAGS = \
-	-I$(top_srcdir)/src \
+	-I$(srcdir)/core \
+	-I$(srcdir)/domain \
+	-I$(srcdir)/repo \
+	-I$(srcdir)/server \
+	-I$(srcdir)/cli \
 	-I$(top_srcdir)/include \
-	$(PHILATELIST_DEPS_CFLAGS)
+	$(PHILATELIST_DEPS_CFLAGS) \
+	$(MAGICKWAND_CFLAGS)
 
 BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/admin/collection_form.html.tpl \
@@ -32,9 +37,9 @@ BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/public/shared_collection.html.tpl \
 	$(top_srcdir)/templates/builtin/public/stamps.gmi.tpl
 
-BUILT_SOURCES = templates_builtin.c
+BUILT_SOURCES = server/templates_builtin.c
 
-CLEANFILES = templates_builtin.c
+CLEANFILES = server/templates_builtin.c
 
 bin_PROGRAMS = \
 	philatelist-admin \
@@ -44,25 +49,45 @@ bin_PROGRAMS = \
 noinst_LTLIBRARIES = libphilatelist.la
 
 libphilatelist_la_SOURCES = \
-	auth.c \
-	collection.c \
-	config.c \
-	gemini_server.c \
-	http_server.c \
-	image_policy.c \
-	input.c \
-	migrate.c \
-	orm.c \
-	render.c \
-	routes.c \
-	search.c \
-	share.c \
-	session.c \
-	stamp.c \
-	storage.c \
-	tag.c \
-	template.c \
-	templates_builtin.c
+	core/config.c \
+	core/input.c \
+	core/log.c \
+	core/orm.c \
+	core/orm_pool.c \
+	core/migrate.c \
+	core/storage.c \
+	core/thumbnail.c \
+	domain/auth.c \
+	domain/session.c \
+	domain/collection.c \
+	domain/stamp.c \
+	domain/tag.c \
+	domain/search.c \
+	domain/share.c \
+	repo/auth_repo.c \
+	repo/auth_repo.h \
+	repo/session_repo.c \
+	repo/session_repo.h \
+	repo/collection_repo.c \
+	repo/collection_repo.h \
+	repo/stamp_repo.c \
+	repo/stamp_repo.h \
+	repo/tag_repo.c \
+	repo/tag_repo.h \
+	repo/search_repo.c \
+	repo/search_repo.h \
+	repo/share_repo.c \
+	repo/share_repo.h \
+	server/http.c \
+	server/handler_public.c \
+	server/handler_admin.c \
+	server/upload.c \
+	server/gemini.c \
+	server/render.c \
+	server/routes.c \
+	server/image_policy.c \
+	server/template.c \
+	server/templates_builtin.c
 
 nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/auth.h \
@@ -82,23 +107,27 @@ nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/stamp.h \
 	$(top_srcdir)/include/philatelist/storage.h \
 	$(top_srcdir)/include/philatelist/tag.h \
-	$(top_srcdir)/include/philatelist/template.h \
-	$(top_srcdir)/src/templates_builtin.h
+	$(top_srcdir)/include/philatelist/template.h
+# Note: templates_builtin.h is generated at build time,
+# included from server/template.c via relative path.
 
-templates_builtin.c: $(top_srcdir)/tools/embed-templates.sh $(BUILTIN_TEMPLATE_FILES)
+server/templates_builtin.c: $(top_srcdir)/tools/embed-templates.sh $(BUILTIN_TEMPLATE_FILES)
+	@mkdir -p server
 	$(SHELL) $(top_srcdir)/tools/embed-templates.sh $(top_srcdir)/templates/builtin $@ $(BUILTIN_TEMPLATE_FILES)
 
-philatelist_admin_SOURCES = cli_admin.c
+libphilatelist_la_LIBADD = $(MAGICKWAND_LIBS)
+
+philatelist_admin_SOURCES = cli/admin.c
 philatelist_admin_LDADD = \
 	libphilatelist.la \
 	$(PHILATELIST_DEPS_LIBS)
 
-philatelist_migrate_SOURCES = cli_migrate.c
+philatelist_migrate_SOURCES = cli/migrate.c
 philatelist_migrate_LDADD = \
 	libphilatelist.la \
 	$(PHILATELIST_DEPS_LIBS)
 
-philatelistd_SOURCES = main.c
+philatelistd_SOURCES = cli/main.c cli/app.c
 philatelistd_LDADD = \
 	libphilatelist.la \
 	$(PHILATELIST_DEPS_LIBS)

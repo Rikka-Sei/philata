@@ -1,14 +1,17 @@
 AM_CPPFLAGS = \
-	-I$(top_srcdir)/src \
+	-I$(top_srcdir)/src/core \
+	-I$(top_srcdir)/src/domain \
+	-I$(top_srcdir)/src/repo \
+	-I$(top_srcdir)/src/server \
+	-I$(top_srcdir)/src/cli \
 	-I$(top_srcdir)/include \
-	$(PHILATELIST_DEPS_CFLAGS)
+	$(PHILATELIST_DEPS_CFLAGS) \
+	$(MAGICKWAND_CFLAGS)
 
 LDADD = \
 	$(top_builddir)/src/libphilatelist.la \
-	$(PHILATELIST_DEPS_LIBS)
-
-dist_noinst_SCRIPTS = \
-	run_mariadb_integration.sh
+	$(PHILATELIST_DEPS_LIBS) \
+	$(MAGICKWAND_LIBS)
 
 check_PROGRAMS = \
 	test_auth \
@@ -28,13 +31,17 @@ check_PROGRAMS = \
 	test_stamp \
 	test_storage \
 	test_tag \
-	test_template
+	test_template \
+	test_thumbnail
+
+dist_noinst_SCRIPTS = \
+	run_mariadb_integration.sh
 
 TESTS = $(check_PROGRAMS) $(dist_noinst_SCRIPTS)
 
-test_config_SOURCES = test_config.c
 test_auth_SOURCES = test_auth.c
 test_collection_SOURCES = test_collection.c
+test_config_SOURCES = test_config.c
 test_gemini_server_SOURCES = test_gemini_server.c
 test_http_server_SOURCES = test_http_server.c
 test_image_policy_SOURCES = test_image_policy.c
@@ -50,3 +57,4 @@ test_stamp_SOURCES = test_stamp.c
 test_storage_SOURCES = test_storage.c
 test_tag_SOURCES = test_tag.c
 test_template_SOURCES = test_template.c
+test_thumbnail_SOURCES = test_thumbnail.c

@@ -53,12 +53,45 @@ docs/philatelist_collection_web_application_requirements_design_specification.md
 *.o
 /.deps/
 /.libs/
+
+# Build artifacts in subdirectories
+/src/core/.deps/
+/src/core/.libs/
+/src/core/*.o
+/src/core/*.lo
+/src/domain/.deps/
+/src/domain/.libs/
+/src/domain/*.o
+/src/domain/*.lo
+/src/repo/.deps/
+/src/repo/.libs/
+/src/repo/*.o
+/src/repo/*.lo
+/src/server/.deps/
+/src/server/.libs/
+/src/server/*.o
+/src/server/*.lo
+/src/cli/.deps/
+/src/cli/.libs/
+/src/cli/*.o
+/src/cli/*.lo
+
+# Old flat build artifacts (remove after migration)
 /src/.deps/
 /src/.libs/
+/src/*.o
+/src/*.lo
+
+# Generated files
+/src/server/templates_builtin.c
+/src/server/templates_builtin.h
+
+# Binaries
 /src/philatelist-admin
 /src/philatelist-migrate
 /src/philatelistd
-/src/templates_builtin.c
+
+# Test artifacts
 /tests/.deps/
 /tests/.libs/
 /tests/*.log
@@ -66,7 +99,12 @@ docs/philatelist_collection_web_application_requirements_design_specification.md
 /tests/test_*
 !/tests/*.c
 !/tests/*.h
+!/tests/*.sh
 /tests/test-suite.log
+/tests/unit/.deps/
+/tests/unit/.libs/
+/tests/integration/.deps/
+/tests/integration/.libs/
 
 # LSP
 compile_commands.json

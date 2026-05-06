@@ -32,6 +32,9 @@ const gchar *philatelist_orm_provider_name_for_backend(PhilatelistDbBackend back
 PhilatelistOrm *philatelist_orm_open(const PhilatelistConfig *config,
                                      GError **error);
 
+PhilatelistOrm *philatelist_orm_open_raw(const PhilatelistConfig *config,
+                                         GError **error);
+
 const gchar *philatelist_orm_provider_name(const PhilatelistOrm *orm);
 
 GdaConnection *philatelist_orm_connection(const PhilatelistOrm *orm);
@@ -83,6 +86,40 @@ gchar *philatelist_orm_value_dup_string(const GValue *value);
 void philatelist_orm_rollback(PhilatelistOrm *orm);
 
 void philatelist_orm_close(PhilatelistOrm *orm);
+
+gboolean philatelist_orm_bind_string(GdaSet *params,
+                                     const gchar *name,
+                                     const gchar *value,
+                                     GError **error);
+
+gboolean philatelist_orm_bind_int64(GdaSet *params,
+                                    const gchar *name,
+                                    gint64 value,
+                                    GError **error);
+
+gboolean philatelist_orm_bind_int(GdaSet *params,
+                                  const gchar *name,
+                                  gint value,
+                                  GError **error);
+
+const GValue *philatelist_orm_model_get_value(GdaDataModel *model,
+                                              gint column,
+                                              gint row,
+                                              GError **error);
+
+gint64 philatelist_orm_model_get_int64(GdaDataModel *model,
+                                       gint column,
+                                       gint row,
+                                       GError **error);
+
+gchar *philatelist_orm_model_dup_string(GdaDataModel *model,
+                                        gint column,
+                                        gint row,
+                                        GError **error);
+
+gboolean philatelist_orm_last_insert_id(PhilatelistOrm *orm,
+                                        gint64 *id,
+                                        GError **error);
 
 G_END_DECLS
 
