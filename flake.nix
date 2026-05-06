@@ -27,6 +27,7 @@
             gcc
             gdb
             glib
+            imagemagick
             libgdaOrm
             libconfig
             libmicrohttpd
