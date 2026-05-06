@@ -4,6 +4,8 @@
 
 #include <glib/gstdio.h>
 
+#include "http_internal.h"
+#include "log.h"
 #include "philatelist/auth.h"
 #include "philatelist/collection.h"
 #include "philatelist/input.h"
@@ -15,12 +17,16 @@
 #include "philatelist/storage.h"
 #include "philatelist/tag.h"
 
-typedef struct {
-  GHashTable *form_fields;
-  GHashTable *query_params;
-  GHashTable *file_fields;
-  struct MHD_PostProcessor *post_processor;
-} HttpConnectionState;
+#include "http_internal.h"
+
+void philatelist_handler_homepage(const PhilatelistConfig *, PhilatelistHttpResponse *);
+void philatelist_handler_collections(const PhilatelistConfig *, PhilatelistHttpResponse *);
+void philatelist_handler_search(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
+void philatelist_handler_tags(const PhilatelistConfig *, PhilatelistHttpResponse *);
+void philatelist_handler_tag_detail(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
+void philatelist_handler_collection_detail(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
+void philatelist_handler_stamp_detail(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
+void philatelist_handler_share_view(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
 
 struct _PhilatelistHttpServer {
   const PhilatelistConfig *config;
@@ -51,7 +57,7 @@ connection_state_free(HttpConnectionState *state)
   g_free(state);
 }
 
-static void
+void
 set_html_response(PhilatelistHttpResponse *response,
                   guint status_code,
                   gchar *body)
@@ -61,7 +67,7 @@ set_html_response(PhilatelistHttpResponse *response,
   response->body = body;
 }
 
-static void
+void
 set_redirect_response(PhilatelistHttpResponse *response,
                       guint status_code,
                       const gchar *location)
@@ -75,7 +81,7 @@ set_redirect_response(PhilatelistHttpResponse *response,
   g_hash_table_replace(response->headers, g_strdup("Location"), g_strdup(location));
 }
 
-static void
+void
 set_response_header(PhilatelistHttpResponse *response,
                     const gchar *name,
                     const gchar *value)
@@ -248,7 +254,7 @@ handle_http_request(void *cls,
   return result;
 }
 
-static gchar *
+gchar *
 request_form_value(const PhilatelistHttpRequest *request,
                    const gchar *key)
 {
@@ -262,7 +268,7 @@ request_form_value(const PhilatelistHttpRequest *request,
   return value != NULL ? g_strdup(value) : NULL;
 }
 
-static const gchar *
+const gchar *
 request_cookie_value(const PhilatelistHttpRequest *request,
                      const gchar *key)
 {
@@ -273,7 +279,7 @@ request_cookie_value(const PhilatelistHttpRequest *request,
   return g_hash_table_lookup(request->cookies, key);
 }
 
-static const gchar *
+const gchar *
 request_query_value(const PhilatelistHttpRequest *request,
                     const gchar *key)
 {
@@ -284,7 +290,7 @@ request_query_value(const PhilatelistHttpRequest *request,
   return g_hash_table_lookup(request->query_params, key);
 }
 
-static PhilatelistHttpUpload *
+PhilatelistHttpUpload *
 request_file_value(const PhilatelistHttpRequest *request,
                    const gchar *key)
 {
@@ -402,166 +408,35 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
 
   if (g_strcmp0(request->method, "GET") == 0) {
     if (g_strcmp0(request->path, "/") == 0) {
-      GPtrArray *collections = config != NULL ? philatelist_collection_list_public(config, &error) : NULL;
-      set_html_response(response,
-                        200,
-                        collections != NULL
-                          ? philatelist_render_public_homepage_with_collections(collections)
-                          : philatelist_render_public_homepage());
-      if (collections != NULL) {
-        g_ptr_array_unref(collections);
-      } else {
-        g_clear_error(&error);
-      }
+      philatelist_handler_homepage(config, response);
       return TRUE;
     }
-
     if (g_strcmp0(request->path, "/collections") == 0) {
-      GPtrArray *collections = config != NULL ? philatelist_collection_list_public(config, &error) : NULL;
-      set_html_response(response,
-                        200,
-                        collections != NULL
-                          ? philatelist_render_collection_listing_with_items(collections)
-                          : philatelist_render_collection_listing());
-      if (collections != NULL) {
-        g_ptr_array_unref(collections);
-      } else {
-        g_clear_error(&error);
-      }
+      philatelist_handler_collections(config, response);
       return TRUE;
     }
-
     if (g_strcmp0(request->path, "/search") == 0) {
-      const gchar *query = request_query_value(request, "q");
-      PhilatelistSearchResults *results = NULL;
-
-      if (config != NULL &&
-          query != NULL &&
-          philatelist_search_public(config, query, &results, &error) &&
-          results != NULL) {
-        set_html_response(response, 200, philatelist_render_search_results(results));
-        philatelist_search_results_free(results);
-      } else if (query == NULL || query[0] == '\0') {
-        set_html_response(response, 200, g_strdup("<!DOCTYPE html><html><body><h1>Search</h1><p>请输入查询词。</p></body></html>"));
-      } else {
-        g_clear_error(&error);
-        set_html_response(response, 400, g_strdup("<!DOCTYPE html><html><body><h1>Search</h1><p>查询无效。</p></body></html>"));
-      }
+      philatelist_handler_search(config, request, response);
       return TRUE;
     }
-
     if (g_strcmp0(request->path, "/tags") == 0) {
-      GPtrArray *tags = config != NULL ? philatelist_tag_list_all(config, &error) : NULL;
-      set_html_response(response,
-                        200,
-                        tags != NULL
-                          ? philatelist_render_tag_listing(tags)
-                          : g_strdup("<!DOCTYPE html><html><body><h1>Tags</h1></body></html>"));
-      if (tags != NULL) {
-        g_ptr_array_unref(tags);
-      } else {
-        g_clear_error(&error);
-      }
+      philatelist_handler_tags(config, response);
       return TRUE;
     }
-
     if (g_str_has_prefix(request->path, "/tags/")) {
-      const gchar *rest = request->path + strlen("/tags/");
-      const gchar *slash = strchr(rest, '/');
-      gchar *category = NULL;
-      PhilatelistTag *tag = NULL;
-      GPtrArray *stamps = NULL;
-
-      if (slash == NULL || slash == rest || slash[1] == '\0') {
-        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
-        return TRUE;
-      }
-
-      category = g_strndup(rest, slash - rest);
-      if (config != NULL &&
-          philatelist_tag_find(config, category, slash + 1, &tag, &error) &&
-          tag != NULL) {
-        stamps = philatelist_tag_list_public_stamps(config, tag->category, tag->value, &error);
-        set_html_response(response, 200, philatelist_render_tag_detail(tag, stamps));
-        if (stamps != NULL) {
-          g_ptr_array_unref(stamps);
-        } else {
-          g_clear_error(&error);
-        }
-        philatelist_tag_free(tag);
-      } else {
-        g_clear_error(&error);
-        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
-      }
-      g_free(category);
+      philatelist_handler_tag_detail(config, request, response);
       return TRUE;
     }
-
     if (g_str_has_prefix(request->path, "/collections/")) {
-      PhilatelistCollection *collection = NULL;
-      GPtrArray *stamps = NULL;
-      const gchar *slug = request->path + strlen("/collections/");
-
-      if (config != NULL &&
-          philatelist_collection_get_public_by_slug(config, slug, &collection, &error) &&
-          collection != NULL) {
-        stamps = philatelist_stamp_list_for_collection(config, collection->id, &error);
-        set_html_response(response,
-                          200,
-                          philatelist_render_collection_detail_with_stamps(collection, stamps));
-        if (stamps != NULL) {
-          g_ptr_array_unref(stamps);
-        } else {
-          g_clear_error(&error);
-        }
-        philatelist_collection_free(collection);
-      } else {
-        g_clear_error(&error);
-        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
-      }
+      philatelist_handler_collection_detail(config, request, response);
       return TRUE;
     }
-
     if (g_str_has_prefix(request->path, "/stamps/")) {
-      const gchar *id_text = request->path + strlen("/stamps/");
-      guint64 stamp_id = 0;
-      PhilatelistStamp *stamp = NULL;
-      PhilatelistCollection *collection = NULL;
-
-      if (!philatelist_input_parse_uint64(id_text, &stamp_id, &error) ||
-          config == NULL ||
-          !philatelist_stamp_get_public_by_id(config, (gint64) stamp_id, &stamp, &error) ||
-          stamp == NULL) {
-        g_clear_error(&error);
-        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
-        philatelist_stamp_free(stamp);
-        return TRUE;
-      }
-
-      if (!philatelist_collection_get_by_id(config, stamp->collection_id, &collection, &error)) {
-        g_clear_error(&error);
-      }
-      set_html_response(response, 200, philatelist_render_stamp_detail(collection, stamp));
-      philatelist_collection_free(collection);
-      philatelist_stamp_free(stamp);
+      philatelist_handler_stamp_detail(config, request, response);
       return TRUE;
     }
-
     if (g_str_has_prefix(request->path, "/share/")) {
-      const gchar *share_token = request->path + strlen("/share/");
-      gint64 collection_id = 0;
-
-      if (config != NULL &&
-          share_token[0] != '\0' &&
-          philatelist_share_lookup_collection_id(config, share_token, &collection_id, &error) &&
-          collection_id != 0) {
-        set_html_response(response,
-                          200,
-                          philatelist_render_share_password_form(request->path, NULL));
-      } else {
-        g_clear_error(&error);
-        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
-      }
+      philatelist_handler_share_view(config, request, response);
       return TRUE;
     }
 
