@@ -5,6 +5,8 @@
 #include "philatelist/http_server.h"
 
 void set_html_response(PhilatelistHttpResponse *r, guint code, gchar *body);
+void set_redirect_response(PhilatelistHttpResponse *r, guint code, const gchar *loc);
+void set_response_header(PhilatelistHttpResponse *r, const gchar *name, const gchar *value);
 const gchar *request_query_value(const PhilatelistHttpRequest *req, const gchar *name);
 const gchar *request_cookie_value(const PhilatelistHttpRequest *req, const gchar *name);
 gchar *request_form_value(const PhilatelistHttpRequest *req, const gchar *name);
@@ -31,6 +33,8 @@ void philatelist_handler_admin_collection_history(const PhilatelistConfig *c, co
 void philatelist_handler_admin_share_new(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug);
 void philatelist_handler_admin_stamp_new(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug);
 void philatelist_handler_admin_tag_new(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *id_text);
+
+void philatelist_handler_admin_login_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
 
 typedef struct {
   GHashTable *form_fields;

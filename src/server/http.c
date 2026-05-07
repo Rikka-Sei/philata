@@ -531,41 +531,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
   }
 
   if (g_strcmp0(request->method, "POST") == 0 && g_strcmp0(request->path, "/admin/login") == 0) {
-    if (config == NULL) {
-      set_html_response(response,
-                        500,
-                        g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>"));
-      return TRUE;
-    }
-
-    username = request_form_value(request, "username");
-    password = request_form_value(request, "password");
-    if (username == NULL || password == NULL) {
-      g_free(username);
-      g_free(password);
-      set_html_response(response, 400, philatelist_render_admin_login());
-      return TRUE;
-    }
-
-    if (!philatelist_auth_authenticate_admin(config, username, password, &authenticated, &error) ||
-        !authenticated ||
-        !philatelist_session_create_for_admin(config, username, &session_token, &error)) {
-      g_clear_error(&error);
-      g_free(username);
-      g_free(password);
-      g_free(session_token);
-      set_html_response(response, 401, philatelist_render_admin_login());
-      return TRUE;
-    }
-
-    set_redirect_response(response, 303, "/admin");
-    set_response_header(response,
-                        "Set-Cookie",
-                        g_strdup_printf("philatelist_session=%s; HttpOnly; Path=/; SameSite=Lax",
-                                        session_token));
-    g_free(username);
-    g_free(password);
-    g_free(session_token);
+    philatelist_handler_admin_login_post(config, request, response);
     return TRUE;
   }
 

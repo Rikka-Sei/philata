@@ -95,3 +95,21 @@ void philatelist_handler_admin_tag_new(const PhilatelistConfig *config, const Ph
     philatelist_stamp_free(stamp);
   } else { g_clear_error(&error); set_html_response(r,404,g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>")); }
 }
+
+void philatelist_handler_admin_login_post(const PhilatelistConfig *config, const PhilatelistHttpRequest *req,
+                                           PhilatelistHttpResponse *r)
+{
+  if (!config) { set_html_response(r,500,g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>")); return; }
+  gchar *u = request_form_value(req, "username");
+  gchar *p = request_form_value(req, "password");
+  if (!u || !p) { g_free(u); g_free(p); set_html_response(r,400,philatelist_render_admin_login()); return; }
+  gboolean auth = FALSE; gchar *tok = NULL; GError *error = NULL;
+  if (!philatelist_auth_authenticate_admin(config,u,p,&auth,&error) || !auth ||
+      !philatelist_session_create_for_admin(config,u,&tok,&error)) {
+    g_clear_error(&error); g_free(u); g_free(p); g_free(tok);
+    set_html_response(r,401,philatelist_render_admin_login()); return;
+  }
+  set_redirect_response(r,303,"/admin");
+  set_response_header(r,"Set-Cookie",g_strdup_printf("philatelist_session=%s; HttpOnly; Path=/; SameSite=Lax",tok));
+  g_free(u); g_free(p); g_free(tok);
+}
