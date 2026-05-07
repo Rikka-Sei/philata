@@ -1,4 +1,6 @@
 #include "http_internal.h"
+#include <glib/gstdio.h>
+#include <string.h>
 #include "log.h"
 #include "philatelist/auth.h"
 #include "philatelist/collection.h"
@@ -141,3 +143,60 @@ void philatelist_handler_admin_collection_create_post(const PhilatelistConfig *c
    set_html_response(r,(E&&g_error_matches(E,PHILATELIST_COLLECTION_ERROR,PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS))?409:400,
      philatelist_render_admin_collection_form(m,sl,ti,de,request_checkbox_enabled(q,"is_public"),csrf));g_clear_error(&E);}
   else set_redirect_response(r,303,"/admin");g_free(sl);g_free(ti);g_free(de);}
+
+void philatelist_handler_admin_restore_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *id_text)
+{ (void)q; guint64 rid; gboolean R; GError *E=NULL;
+  if(!philatelist_input_parse_uint64(id_text,&rid,&E)||!philatelist_collection_restore_revision(c,(gint64)rid,&R,&E))
+  {g_clear_error(&E);set_html_response(r,400,g_strdup("<!DOCTYPE html><html><body><h1>Bad Request</h1></body></html>"));}
+  else set_redirect_response(r,303,"/admin");}
+
+void philatelist_handler_admin_shares_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug, const gchar *csrf)
+{ PhilatelistCollection *col=NULL; gchar *pw=request_form_value(q,"password"),*tok=NULL; GError *E=NULL;
+  if(c&&philatelist_collection_get_by_slug(c,slug,&col,&E)&&col&&pw&&philatelist_share_create_collection_link(c,col->id,pw,&tok,&E)&&tok)
+  {gchar *p=g_strdup_printf("/share/%s",tok);set_html_response(r,200,philatelist_render_admin_share_created(col,p));g_free(p);}
+  else{const gchar*m=E?E->message:"invalid";if(col)set_html_response(r,400,philatelist_render_admin_share_form(col,m,csrf));
+  else set_html_response(r,404,g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));g_clear_error(&E);}
+  philatelist_collection_free(col);g_free(pw);g_free(tok);}
+
+void philatelist_handler_admin_update_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug, const gchar *csrf)
+{ gchar*ns=request_form_value(q,"slug"),*ti=request_form_value(q,"title"),*de=request_form_value(q,"description");
+  gboolean up=FALSE;PhilatelistCollection*col=NULL;GError*E=NULL;
+  if(c&&philatelist_collection_get_by_slug(c,slug,&col,&E)&&col&&ns&&ti&&
+     philatelist_collection_update(c,slug,ns,ti,de?de:"",request_checkbox_enabled(q,"is_public"),&up,&E)&&up){set_redirect_response(r,303,"/admin");}
+  else{const gchar*m=E?E->message:"invalid";
+    if(!col&&c){g_clear_error(&E);set_html_response(r,404,g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));}
+    else{if(col){g_free(col->slug);col->slug=g_strdup(ns?ns:"");g_free(col->title);col->title=g_strdup(ti?ti:"");g_free(col->description);col->description=g_strdup(de?de:"");col->is_public=request_checkbox_enabled(q,"is_public");}
+    set_html_response(r,(E&&g_error_matches(E,PHILATELIST_COLLECTION_ERROR,PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS))?409:400,
+      philatelist_render_admin_collection_edit_form(col,m,csrf));g_clear_error(&E);}}
+  philatelist_collection_free(col);g_free(ns);g_free(ti);g_free(de);}
+
+void philatelist_handler_admin_delete_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug)
+{ (void)q;PhilatelistCollection*col=NULL;GPtrArray*st=NULL;gboolean del=FALSE;GError*E=NULL;
+  if(c&&philatelist_collection_get_by_slug(c,slug,&col,&E)&&col){st=philatelist_stamp_list_for_collection(c,col->id,&E);g_clear_error(&E);}else g_clear_error(&E);
+  if(!philatelist_collection_delete(c,slug,&del,&E)){g_clear_error(&E);set_html_response(r,500,g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>"));}
+  else{if(del&&st)for(guint i=0;i<st->len;i++){PhilatelistStamp*s=g_ptr_array_index(st,i);if(s&&s->image_path&&s->image_path[0]){gchar*ap=philatelist_storage_absolute_path(c,s->image_path);if(ap){g_remove(ap);g_free(ap);}}}set_redirect_response(r,303,"/admin");}
+  if(st)g_ptr_array_unref(st);philatelist_collection_free(col);}
+
+void philatelist_handler_admin_logout_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *csrf)
+{ (void)q;GError*E=NULL;if(!philatelist_session_revoke(c,csrf,&E)){g_clear_error(&E);set_html_response(r,500,g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>"));return;}
+  set_redirect_response(r,303,"/admin/login");set_response_header(r,"Set-Cookie","philatelist_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0");}
+
+void philatelist_handler_admin_stamp_create_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *csrf)
+{ gchar*sl=request_form_value(q,"collection_slug"),*ti=request_form_value(q,"title"),*de=request_form_value(q,"description"),*ip=NULL;PhilatelistCollection*col=NULL;
+  PhilatelistHttpUpload*up=request_file_value(q,"image");GError*E=NULL;
+  if(!sl||!ti){g_free(sl);g_free(ti);g_free(de);set_html_response(r,400,g_strdup("<!DOCTYPE html><html><body><h1>Bad Request</h1></body></html>"));return;}
+  if(!philatelist_collection_get_by_slug(c,sl,&col,&E)||!col){g_clear_error(&E);g_free(sl);g_free(ti);g_free(de);philatelist_collection_free(col);
+    set_html_response(r,404,g_strdup("<!DOCTYPE html><html><body><h1>Collection Not Found</h1></body></html>"));return;}
+  if(up&&up->data&&up->data->len>0){if(!philatelist_storage_store_image(c,up->filename?up->filename:"",up->data->data,up->data->len,&ip,&E)){g_clear_error(&E);g_free(ip);ip=NULL;}}
+  if(philatelist_stamp_create(c,col->id,ti,de?de:"",ip?ip:"",NULL,&E))set_redirect_response(r,303,g_strdup_printf("/admin/collections/%s/stamps/new",sl));
+  else{const gchar*m=E?E->message:"invalid";set_html_response(r,400,philatelist_render_admin_stamp_form(col,m,ti,de,ip,csrf));g_clear_error(&E);}
+  philatelist_collection_free(col);g_free(sl);g_free(ti);g_free(de);g_free(ip);}
+
+void philatelist_handler_admin_tag_create_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *id_text, const gchar *csrf)
+{ guint64 sid=0;PhilatelistStamp*st=NULL;gchar*cat=request_form_value(q,"category"),*val=request_form_value(q,"value");GError*E=NULL;
+  if(!philatelist_input_parse_uint64(id_text,&sid,&E)||!c||!philatelist_stamp_get_by_id(c,(gint64)sid,&st,&E)||!st)
+  {g_clear_error(&E);philatelist_stamp_free(st);g_free(cat);g_free(val);set_html_response(r,404,g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));return;}
+  if(!cat||!val){g_free(cat);g_free(val);philatelist_stamp_free(st);set_html_response(r,400,g_strdup("<!DOCTYPE html><html><body><h1>Bad Request</h1></body></html>"));return;}
+  if(philatelist_tag_attach_to_stamp(c,(gint64)sid,cat,val,NULL,&E))set_redirect_response(r,303,g_strdup_printf("/admin/stamps/%s/tags/new",id_text));
+  else{const gchar*m=E?E->message:"invalid";set_html_response(r,400,philatelist_render_admin_tag_form(st,m,cat,val,csrf));g_clear_error(&E);}
+  philatelist_stamp_free(st);g_free(cat);g_free(val);}
