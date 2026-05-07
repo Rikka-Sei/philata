@@ -1,9 +1,14 @@
 #include "philatelist/render.h"
-
 #include "philatelist/template.h"
+#include "tmpl_engine.h"
+#include "tmpl_value.h"
+
+extern const TmplBlockProvider tmpl_std_block_for;
+extern const TmplBlockProvider tmpl_std_block_if;
 
 typedef struct {
   PhilatelistTemplateEngine *engine;
+  TmplEngine *new_engine;
 } PhilatelistRenderer;
 
 static GMutex renderer_lock;
@@ -52,6 +57,7 @@ renderer_free(PhilatelistRenderer *renderer)
   }
 
   philatelist_template_engine_free(renderer->engine);
+  if (renderer->new_engine) tmpl_engine_free(renderer->new_engine);
   g_free(renderer);
 }
 
@@ -66,6 +72,16 @@ renderer_ensure_default(void)
     if (global_renderer == NULL && error != NULL) {
       g_warning("failed to initialize default renderer: %s", error->message);
       g_clear_error(&error);
+    }
+    if (global_renderer) {
+      global_renderer->new_engine = tmpl_engine_new(&error);
+      if (global_renderer->new_engine) {
+        tmpl_engine_register_block(global_renderer->new_engine, &tmpl_std_block_for);
+        tmpl_engine_register_block(global_renderer->new_engine, &tmpl_std_block_if);
+        tmpl_engine_load(global_renderer->new_engine, "error-page",
+          "{ title: str, message: str }:{html {head {meta <charset: \"utf-8\"> {}}body {h1 <content: title> {}p <content: message> {}}}}",
+          NULL);
+      }
     }
   }
   g_mutex_unlock(&renderer_lock);
@@ -1042,10 +1058,16 @@ philatelist_render_gemini_stamp_listing(void)
 gchar *
 philatelist_render_error_page(guint status_code, const gchar *title, const gchar *message)
 {
-  return g_strdup_printf(
-    "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
-    "<meta charset=\"utf-8\">\n<title>%s</title>\n</head>\n"
-    "<body>\n<h1>%s</h1>\n<p>%s</p>\n"
-    "</body>\n</html>",
-    title, title, message ? message : "");
+  PhilatelistRenderer *r = renderer_ensure_default();
+  if (r->new_engine) {
+    GHashTable *ctx = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)tmpl_value_free);
+    g_hash_table_insert(ctx, g_strdup("title"), tmpl_value_new_str(title));
+    g_hash_table_insert(ctx, g_strdup("message"), tmpl_value_new_str(message ? message : ""));
+    GError *error = NULL;
+    gchar *output = tmpl_engine_render(r->new_engine, "error-page", ctx, &error);
+    g_hash_table_unref(ctx);
+    if (output) return output;
+    if (error) g_clear_error(&error);
+  }
+  return g_strdup_printf("<html><body><h1>%s</h1></body></html>", title);
 }
