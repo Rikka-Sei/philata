@@ -3,7 +3,6 @@
 #include <glib/gstdio.h>
 
 #include "log.h"
-#include "log.h"
 #include "philatelist/thumbnail.h"
 
 #define THUMB_SMALL  200
