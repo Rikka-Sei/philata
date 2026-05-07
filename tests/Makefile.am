@@ -1,5 +1,6 @@
 AM_CPPFLAGS = \
 	-I$(top_srcdir)/src/core \
+	-I$(top_srcdir)/src/tmpl \
 	-I$(top_srcdir)/src/domain \
 	-I$(top_srcdir)/src/repo \
 	-I$(top_srcdir)/src/server \

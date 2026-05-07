@@ -1,5 +1,6 @@
 AM_CPPFLAGS = \
 	-I$(srcdir)/core \
+	-I$(srcdir)/tmpl \
 	-I$(srcdir)/domain \
 	-I$(srcdir)/repo \
 	-I$(srcdir)/server \
@@ -57,14 +58,14 @@ libphilatelist_la_SOURCES = \
 	core/migrate.c \
 	core/storage.c \
 	core/thumbnail.c \
-	core/tmpl_value.c \
-	core/tmpl_lexer.c \
-	core/tmpl_ast.c \
-	core/tmpl_parser.c \
-	core/tmpl_resolver.c \
-	core/tmpl_renderer.c \
-	core/tmpl_engine.c \
-	core/tmpl_std.c \
+	tmpl/tmpl_value.c \
+	tmpl/tmpl_lexer.c \
+	tmpl/tmpl_ast.c \
+	tmpl/tmpl_parser.c \
+	tmpl/tmpl_resolver.c \
+	tmpl/tmpl_renderer.c \
+	tmpl/tmpl_engine.c \
+	tmpl/tmpl_std.c \
 	domain/auth.c \
 	domain/session.c \
 	domain/collection.c \
