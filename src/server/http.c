@@ -556,7 +556,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(id_text);
@@ -566,7 +566,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     if (!philatelist_input_parse_uint64(id_text, &revision_id, &error) ||
         !philatelist_collection_restore_revision(config, (gint64) revision_id, &restored, &error)) {
       g_clear_error(&error);
-      set_html_response(response, 400, g_strdup("<!DOCTYPE html><html><body><h1>Bad Request</h1></body></html>"));
+      set_html_response(response, 400, philatelist_render_error_page(400, "请求无效", "请求参数无效"));
     } else {
       set_redirect_response(response, 303, "/admin");
     }
@@ -595,7 +595,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(slug);
@@ -620,7 +620,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
       if (collection != NULL) {
         set_html_response(response, 400, philatelist_render_admin_share_form(collection, message, csrf_token));
       } else {
-        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+        set_html_response(response, 404, philatelist_render_error_page(404, "未找到", "页面不存在"));
       }
       g_clear_error(&error);
     }
@@ -654,7 +654,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(current_slug);
@@ -684,7 +684,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
       const gchar *message = error != NULL ? error->message : "invalid collection";
       if (collection == NULL && config != NULL) {
         g_clear_error(&error);
-        set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+        set_html_response(response, 404, philatelist_render_error_page(404, "未找到", "页面不存在"));
       } else {
         if (collection != NULL) {
           g_free(collection->slug);
@@ -734,7 +734,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(slug);
@@ -752,7 +752,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
 
     if (!philatelist_collection_delete(config, slug, &deleted, &error)) {
       g_clear_error(&error);
-      set_html_response(response, 500, g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>"));
+      set_html_response(response, 500, philatelist_render_error_page(500, "服务器错误", "服务器内部错误"));
     } else {
       if (deleted && stamps != NULL) {
         for (guint i = 0; i < stamps->len; i++) {
@@ -788,7 +788,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       return TRUE;
@@ -796,7 +796,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
 
     if (!philatelist_session_revoke(config, csrf_token, &error)) {
       g_clear_error(&error);
-      set_html_response(response, 500, g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>"));
+      set_html_response(response, 500, philatelist_render_error_page(500, "服务器错误", "服务器内部错误"));
       g_free(session_username);
       g_free(csrf_token);
       return TRUE;
@@ -822,7 +822,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       return TRUE;
@@ -884,7 +884,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       return TRUE;
@@ -969,7 +969,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, g_strdup("<!DOCTYPE html><html><body><h1>Forbidden</h1><p>CSRF token invalid.</p></body></html>"));
+      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(id_text);
@@ -1010,7 +1010,7 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     return TRUE;
   }
 
-  set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+  set_html_response(response, 404, philatelist_render_error_page(404, "未找到", "页面不存在"));
   return TRUE;
 }
 

@@ -50,11 +50,11 @@ philatelist_handler_search(const PhilatelistConfig *config,
     philatelist_search_results_free(results);
   } else if (!query || !query[0]) {
     set_html_response(response, 200,
-      g_strdup("<!DOCTYPE html><html><body><h1>Search</h1><p>请输入查询词。</p></body></html>"));
+      philatelist_render_error_page(200, "搜索", "请输入查询词"));
   } else {
     g_clear_error(&error);
     set_html_response(response, 400,
-      g_strdup("<!DOCTYPE html><html><body><h1>Search</h1><p>查询无效。</p></body></html>"));
+      philatelist_render_error_page(400, "查询无效", "查询无效"));
   }
 }
 
@@ -66,7 +66,7 @@ philatelist_handler_tags(const PhilatelistConfig *config,
   GPtrArray *tags = config ? philatelist_tag_list_all(config, &error) : NULL;
   set_html_response(response, 200,
     tags ? philatelist_render_tag_listing(tags)
-         : g_strdup("<!DOCTYPE html><html><body><h1>Tags</h1></body></html>"));
+         : philatelist_render_error_page(200, "标签", ""));
   if (tags) g_ptr_array_unref(tags); else g_clear_error(&error);
 }
 
@@ -80,7 +80,7 @@ philatelist_handler_tag_detail(const PhilatelistConfig *config,
   GError *error = NULL;
   if (!slash || slash == rest || !slash[1]) {
     set_html_response(response, 404,
-      g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      philatelist_render_error_page(404, "未找到", "页面不存在"));
     return;
   }
   gchar *category = g_strndup(rest, slash - rest);
@@ -94,7 +94,7 @@ philatelist_handler_tag_detail(const PhilatelistConfig *config,
   } else {
     g_clear_error(&error);
     set_html_response(response, 404,
-      g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      philatelist_render_error_page(404, "未找到", "页面不存在"));
   }
   g_free(category);
 }
@@ -116,7 +116,7 @@ philatelist_handler_collection_detail(const PhilatelistConfig *config,
   } else {
     g_clear_error(&error);
     set_html_response(response, 404,
-      g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      philatelist_render_error_page(404, "未找到", "页面不存在"));
   }
 }
 
@@ -134,7 +134,7 @@ philatelist_handler_stamp_detail(const PhilatelistConfig *config,
       !philatelist_stamp_get_public_by_id(config, (gint64)stamp_id, &stamp, &error) || !stamp) {
     g_clear_error(&error); philatelist_stamp_free(stamp);
     set_html_response(response, 404,
-      g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      philatelist_render_error_page(404, "未找到", "页面不存在"));
     return;
   }
   if (!philatelist_collection_get_by_id(config, stamp->collection_id, &collection, &error))
@@ -159,6 +159,6 @@ philatelist_handler_share_view(const PhilatelistConfig *config,
   } else {
     g_clear_error(&error);
     set_html_response(response, 404,
-      g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
+      philatelist_render_error_page(404, "未找到", "页面不存在"));
   }
 }

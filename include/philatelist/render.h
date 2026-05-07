@@ -78,6 +78,8 @@ gchar *philatelist_render_gemini_tag_detail(const PhilatelistTag *tag,
 gchar *philatelist_render_gemini_search_results(const PhilatelistSearchResults *results);
 gchar *philatelist_render_gemini_stamp_listing(void);
 
+gchar *philatelist_render_error_page(guint status_code, const gchar *title, const gchar *message);
+
 G_END_DECLS
 
 #endif

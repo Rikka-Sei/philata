@@ -1038,3 +1038,14 @@ philatelist_render_gemini_stamp_listing(void)
                                        PHILATELIST_TEMPLATE_ESCAPE_GEMTEXT,
                                        "# Stamps\n单枚邮票展示即将提供。\n");
 }
+
+gchar *
+philatelist_render_error_page(guint status_code, const gchar *title, const gchar *message)
+{
+  return g_strdup_printf(
+    "<!DOCTYPE html>\n<html lang=\"zh-CN\">\n<head>\n"
+    "<meta charset=\"utf-8\">\n<title>%s</title>\n</head>\n"
+    "<body>\n<h1>%s</h1>\n<p>%s</p>\n"
+    "</body>\n</html>",
+    title, title, message ? message : "");
+}
