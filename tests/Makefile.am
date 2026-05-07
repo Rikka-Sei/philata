@@ -34,7 +34,8 @@ check_PROGRAMS = \
 	test_template \
 	test_thumbnail \
 	test_sql_boundary \
-	test_tmpl_value
+	test_tmpl_value \
+	test_tmpl_lexer
 
 dist_noinst_SCRIPTS = \
 	run_mariadb_integration.sh
@@ -62,3 +63,4 @@ test_template_SOURCES = test_template.c
 test_thumbnail_SOURCES = test_thumbnail.c
 test_sql_boundary_SOURCES = test_sql_boundary.c
 test_tmpl_value_SOURCES = test_tmpl_value.c
+test_tmpl_lexer_SOURCES = test_tmpl_lexer.c
