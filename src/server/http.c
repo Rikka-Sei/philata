@@ -535,47 +535,8 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
     return TRUE;
   }
 
-  if (g_strcmp0(request->method, "POST") == 0 &&
-      g_str_has_prefix(request->path, "/share/")) {
-    const gchar *share_token = request->path + strlen("/share/");
-    gchar *password = NULL;
-    gboolean authenticated_share = FALSE;
-    gint64 collection_id = 0;
-    PhilatelistCollection *collection = NULL;
-    GPtrArray *stamps = NULL;
-
-    password = request_form_value(request, "password");
-    if (config != NULL &&
-        share_token[0] != '\0' &&
-        password != NULL &&
-        philatelist_share_authenticate_collection_link(config,
-                                                       share_token,
-                                                       password,
-                                                       &authenticated_share,
-                                                       &collection_id,
-                                                       &error) &&
-        collection_id != 0 &&
-        authenticated_share &&
-        philatelist_collection_get_by_id(config, collection_id, &collection, &error) &&
-        collection != NULL) {
-      stamps = philatelist_stamp_list_for_collection(config, collection_id, &error);
-      if (stamps != NULL) {
-        set_html_response(response, 200, philatelist_render_shared_collection_detail(collection, stamps));
-        g_ptr_array_unref(stamps);
-      } else {
-        g_clear_error(&error);
-        set_html_response(response, 500, g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>"));
-      }
-      philatelist_collection_free(collection);
-    } else if (collection_id != 0) {
-      g_clear_error(&error);
-      set_html_response(response, 401, philatelist_render_share_password_form(request->path, "密码错误"));
-    } else {
-      g_clear_error(&error);
-      set_html_response(response, 404, g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>"));
-    }
-
-    g_free(password);
+  if (g_strcmp0(request->method, "POST") == 0 && g_str_has_prefix(request->path, "/share/")) {
+    philatelist_handler_share_post(config, request, response);
     return TRUE;
   }
 

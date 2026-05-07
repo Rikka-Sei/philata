@@ -113,3 +113,23 @@ void philatelist_handler_admin_login_post(const PhilatelistConfig *config, const
   set_response_header(r,"Set-Cookie",g_strdup_printf("philatelist_session=%s; HttpOnly; Path=/; SameSite=Lax",tok));
   g_free(u); g_free(p); g_free(tok);
 }
+
+void philatelist_handler_share_post(const PhilatelistConfig *config, const PhilatelistHttpRequest *req,
+                                     PhilatelistHttpResponse *r)
+{
+  const gchar *tok = req->path + strlen("/share/");
+  gchar *pw = request_form_value(req, "password");
+  gboolean auth = FALSE; gint64 cid = 0; GError *error = NULL;
+  PhilatelistCollection *col = NULL; GPtrArray *stamps = NULL;
+  if (config && tok[0] && pw &&
+      philatelist_share_authenticate_collection_link(config,tok,pw,&auth,&cid,&error) && cid && auth &&
+      philatelist_collection_get_by_id(config,cid,&col,&error) && col) {
+    stamps = philatelist_stamp_list_for_collection(config,cid,&error);
+    if (stamps) { set_html_response(r,200,philatelist_render_shared_collection_detail(col,stamps)); g_ptr_array_unref(stamps); }
+    else { g_clear_error(&error); set_html_response(r,500,g_strdup("<!DOCTYPE html><html><body><h1>Server Error</h1></body></html>")); }
+    philatelist_collection_free(col);
+  } else if (cid) {
+    g_clear_error(&error); set_html_response(r,401,philatelist_render_share_password_form(req->path,"密码错误"));
+  } else { g_clear_error(&error); set_html_response(r,404,g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>")); }
+  g_free(pw);
+}

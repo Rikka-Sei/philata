@@ -35,6 +35,7 @@ void philatelist_handler_admin_stamp_new(const PhilatelistConfig *c, const Phila
 void philatelist_handler_admin_tag_new(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *id_text);
 
 void philatelist_handler_admin_login_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
+void philatelist_handler_share_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
 
 typedef struct {
   GHashTable *form_fields;
