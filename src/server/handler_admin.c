@@ -133,3 +133,11 @@ void philatelist_handler_share_post(const PhilatelistConfig *config, const Phila
   } else { g_clear_error(&error); set_html_response(r,404,g_strdup("<!DOCTYPE html><html><body><h1>Not Found</h1></body></html>")); }
   g_free(pw);
 }
+
+void philatelist_handler_admin_collection_create_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *csrf)
+{ gchar*sl=request_form_value(q,"slug"),*ti=request_form_value(q,"title"),*de=request_form_value(q,"description");GError*E=NULL;
+  if(!sl||!ti||!philatelist_collection_create(c,sl,ti,de?de:"",request_checkbox_enabled(q,"is_public"),NULL,&E))
+  {const gchar*m=E?E->message:"invalid";
+   set_html_response(r,(E&&g_error_matches(E,PHILATELIST_COLLECTION_ERROR,PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS))?409:400,
+     philatelist_render_admin_collection_form(m,sl,ti,de,request_checkbox_enabled(q,"is_public"),csrf));g_clear_error(&E);}
+  else set_redirect_response(r,303,"/admin");g_free(sl);g_free(ti);g_free(de);}
