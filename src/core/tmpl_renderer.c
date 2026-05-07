@@ -10,10 +10,10 @@ static gchar *eval_attr(const gchar *expr, GHashTable *ctx) {
   gchar **parts = g_strsplit(expr, ".", 2);
   TmplValue *v = g_hash_table_lookup(ctx, parts[0]);
   if (!v) { g_strfreev(parts); return g_strdup(expr); }
-  if (parts[1] && v->type == TMPL_VAL_MAP) {
-    TmplValue *inner = g_hash_table_lookup(v->m, parts[1]);
-    if (inner && inner->type == TMPL_VAL_STR) {
-      gchar *r = g_strdup(inner->s);
+  if (parts[1] && tmpl_value_type(v) == TMPL_VAL_MAP) {
+    TmplValue *inner = tmpl_value_map_get(v, parts[1]);
+    if (inner && tmpl_value_type(inner) == TMPL_VAL_STR) {
+      gchar *r = g_strdup(tmpl_value_as_str(inner));
       g_strfreev(parts); return r;
     }
   }

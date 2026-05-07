@@ -59,6 +59,12 @@ libphilatelist_la_SOURCES = \
 	core/thumbnail.c \
 	core/tmpl_value.c \
 	core/tmpl_lexer.c \
+	core/tmpl_ast.c \
+	core/tmpl_parser.c \
+	core/tmpl_resolver.c \
+	core/tmpl_renderer.c \
+	core/tmpl_engine.c \
+	core/tmpl_std.c \
 	domain/auth.c \
 	domain/session.c \
 	domain/collection.c \

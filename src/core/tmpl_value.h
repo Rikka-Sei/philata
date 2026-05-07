@@ -38,6 +38,9 @@ gint64 tmpl_value_as_int(const TmplValue *v);
 gdouble tmpl_value_as_float(const TmplValue *v);
 gboolean tmpl_value_as_bool(const TmplValue *v);
 
+guint tmpl_value_list_len(const TmplValue *v);
+TmplValue *tmpl_value_list_get(const TmplValue *v, guint idx);
+
 void tmpl_value_free(TmplValue *v);
 
 gchar *tmpl_html_escape(const gchar *input);

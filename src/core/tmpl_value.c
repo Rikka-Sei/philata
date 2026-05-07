@@ -79,6 +79,12 @@ gdouble tmpl_value_as_float(const TmplValue *v) {
 gboolean tmpl_value_as_bool(const TmplValue *v) {
   return (v && v->type == TMPL_VAL_BOOL) ? v->b : FALSE;
 }
+guint tmpl_value_list_len(const TmplValue *v) {
+  return (v && v->type == TMPL_VAL_LIST && v->l) ? v->l->len : 0;
+}
+TmplValue *tmpl_value_list_get(const TmplValue *v, guint idx) {
+  return (v && v->type == TMPL_VAL_LIST && v->l && idx < v->l->len) ? g_ptr_array_index(v->l, idx) : NULL;
+}
 void tmpl_value_free(TmplValue *v) {
   if (!v) return;
   switch (v->type) {
