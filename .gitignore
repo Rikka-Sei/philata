@@ -60,6 +60,10 @@ docs/philatelist_collection_web_application_requirements_design_specification.md
 /src/core/.libs/
 /src/core/*.o
 /src/core/*.lo
+/src/tmpl/.deps/
+/src/tmpl/.libs/
+/src/tmpl/*.o
+/src/tmpl/*.lo
 /src/domain/.deps/
 /src/domain/.libs/
 /src/domain/*.o
