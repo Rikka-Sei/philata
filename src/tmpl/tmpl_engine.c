@@ -33,6 +33,13 @@ gboolean tmpl_engine_load(TmplEngine *e, const gchar *name, const gchar *source,
   g_hash_table_insert(e->cache, g_strdup(name), ast);
   return TRUE;
 }
+gboolean tmpl_engine_load_file(TmplEngine *e, const gchar *name, const gchar *path, GError **error) {
+  gchar *contents = NULL;
+  if (!g_file_get_contents(path, &contents, NULL, error)) return FALSE;
+  gboolean ok = tmpl_engine_load(e, name, contents, error);
+  g_free(contents);
+  return ok;
+}
 gchar *tmpl_engine_render(TmplEngine *e, const gchar *name, GHashTable *ctx, GError **error) {
   TmplAstNode *ast = g_hash_table_lookup(e->cache, name);
   if (!ast) { g_set_error(error, TMPL_ENGINE_ERROR, 1, "template not found: %s", name); return NULL; }

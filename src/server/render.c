@@ -81,6 +81,9 @@ renderer_ensure_default(void)
         tmpl_engine_load(global_renderer->new_engine, "error-page",
           "{ title: str, message: str }:{html {head {meta <charset: \"utf-8\"> {}}body {h1 <content: title> {}p <content: message> {}}}}",
           NULL);
+        tmpl_engine_load(global_renderer->new_engine, "home.html.ntpl",
+          "{ heading: str, summary: str, show_link: bool, collections: list<{ slug: str, title: str }> }:{html{head{meta <charset: \"utf-8\">{}}body{h1 <content: heading>{}p <content: summary>{}tmpl:if <cond: \"show_link\">{a <href: \"/collections\", content: \"查看收藏\">{}}ul{tmpl:for <iter: \"collections\", item: \"c\">{li{a <href: \"/collections/\", content: c.title>{}}}}}}}",
+          NULL);
       }
     }
   }
@@ -342,13 +345,27 @@ render_template_with_fallback(const gchar *template_name,
   gchar *rendered = NULL;
   GError *error = NULL;
 
+  if (renderer && renderer->new_engine) {
+    const gchar *ntpl_name = template_name;
+    gchar *dot_tpl = strstr(ntpl_name, ".tpl");
+    gchar ntpl_buf[256];
+    if (dot_tpl) {
+      gsize len = dot_tpl - ntpl_name;
+      g_snprintf(ntpl_buf, sizeof(ntpl_buf), "%.*s.ntpl", (int)len, ntpl_name);
+      ntpl_name = ntpl_buf;
+    }
+    rendered = tmpl_engine_render(renderer->new_engine, ntpl_name, NULL, &error);
+    if (rendered) {
+      philatelist_template_value_free(context);
+      return rendered;
+    }
+    if (error) g_clear_error(&error);
+  }
+
   if (renderer != NULL) {
     rendered = philatelist_template_engine_render(renderer->engine,
-                                                  template_name,
-                                                  context,
-                                                  cache_key,
-                                                  escape_mode,
-                                                  &error);
+                                                  template_name, context, cache_key,
+                                                  escape_mode, &error);
     if (rendered == NULL && error != NULL) {
       g_warning("template render failed for %s: %s", template_name, error->message);
       g_clear_error(&error);
@@ -357,10 +374,7 @@ render_template_with_fallback(const gchar *template_name,
 
   philatelist_template_value_free(context);
 
-  if (rendered != NULL) {
-    return rendered;
-  }
-
+  if (rendered != NULL) return rendered;
   return g_strdup(fallback_output);
 }
 
