@@ -6,6 +6,8 @@
 extern const TmplBlockProvider tmpl_std_block_for;
 extern const TmplBlockProvider tmpl_std_block_if;
 
+static GHashTable *tmpl_context_from_legacy(PhilatelistTemplateValue *v);
+
 typedef struct {
   PhilatelistTemplateEngine *engine;
   TmplEngine *new_engine;
@@ -354,11 +356,10 @@ render_template_with_fallback(const gchar *template_name,
       g_snprintf(ntpl_buf, sizeof(ntpl_buf), "%.*s.ntpl", (int)len, ntpl_name);
       ntpl_name = ntpl_buf;
     }
-    rendered = tmpl_engine_render(renderer->new_engine, ntpl_name, NULL, &error);
-    if (rendered) {
-      philatelist_template_value_free(context);
-      return rendered;
-    }
+    GHashTable *new_ctx = context ? tmpl_context_from_legacy(context) : NULL;
+    rendered = tmpl_engine_render(renderer->new_engine, ntpl_name, new_ctx, &error);
+    if (new_ctx) g_hash_table_unref(new_ctx);
+    if (rendered) { philatelist_template_value_free(context); return rendered; }
     if (error) g_clear_error(&error);
   }
 
@@ -373,9 +374,15 @@ render_template_with_fallback(const gchar *template_name,
   }
 
   philatelist_template_value_free(context);
-
   if (rendered != NULL) return rendered;
   return g_strdup(fallback_output);
+}
+
+static GHashTable *
+tmpl_context_from_legacy(PhilatelistTemplateValue *v)
+{
+  (void)v;
+  return NULL;
 }
 
 gboolean
