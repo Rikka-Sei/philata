@@ -4,6 +4,7 @@
 #include "log.h"
 #include "philatelist/auth.h"
 #include "philatelist/collection.h"
+#include "philatelist/comment.h"
 #include "philatelist/input.h"
 #include "philatelist/render.h"
 #include "philatelist/session.h"
@@ -62,6 +63,49 @@ void philatelist_handler_admin_collection_history(const PhilatelistConfig *confi
     } else { g_clear_error(&error); set_html_response(r,500,philatelist_render_error_page(500, "服务器错误", "服务器内部错误")); }
     philatelist_collection_free(col);
   } else { g_clear_error(&error); set_html_response(r,404,philatelist_render_error_page(404, "未找到", "页面不存在")); }
+}
+
+void philatelist_handler_admin_comments(const PhilatelistConfig *config, const PhilatelistHttpRequest *req,
+                                        PhilatelistHttpResponse *r)
+{
+  GError *error = NULL;
+  GPtrArray *comments = config != NULL ? philatelist_comment_list_for_moderation(config, &error) : NULL;
+  if (comments != NULL) {
+    set_html_response(r, 200, philatelist_render_admin_comments(comments,
+      request_cookie_value(req, "philatelist_session")));
+    g_ptr_array_unref(comments);
+  } else {
+    g_clear_error(&error);
+    set_html_response(r, 500, philatelist_render_error_page(500, "服务器错误", "服务器内部错误"));
+  }
+}
+
+void philatelist_handler_admin_comment_moderate_post(const PhilatelistConfig *config, const PhilatelistHttpRequest *req,
+                                                     PhilatelistHttpResponse *r, const gchar *id_text)
+{
+  guint64 comment_id = 0;
+  gchar *action = request_form_value(req, "action");
+  const gchar *status = NULL;
+  gboolean updated = FALSE;
+  GError *error = NULL;
+
+  if (g_strcmp0(action, "approve") == 0) {
+    status = "approved";
+  } else if (g_strcmp0(action, "spam") == 0) {
+    status = "spam";
+  } else if (g_strcmp0(action, "delete") == 0) {
+    status = "deleted";
+  }
+
+  if (status != NULL && id_text != NULL &&
+      philatelist_input_parse_uint64(id_text, &comment_id, &error) &&
+      philatelist_comment_set_status(config, (gint64) comment_id, status, &updated, &error)) {
+    set_redirect_response(r, 303, "/admin/comments");
+  } else {
+    g_clear_error(&error);
+    set_html_response(r, 400, philatelist_render_error_page(400, "请求无效", "请求参数无效"));
+  }
+  g_free(action);
 }
 
 void philatelist_handler_admin_share_new(const PhilatelistConfig *config, const PhilatelistHttpRequest *req,
@@ -151,12 +195,13 @@ void philatelist_handler_admin_restore_post(const PhilatelistConfig *c, const Ph
   else set_redirect_response(r,303,"/admin");}
 
 void philatelist_handler_admin_shares_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug, const gchar *csrf)
-{ PhilatelistCollection *col=NULL; gchar *pw=request_form_value(q,"password"),*tok=NULL; GError *E=NULL;
-  if(c&&philatelist_collection_get_by_slug(c,slug,&col,&E)&&col&&pw&&philatelist_share_create_collection_link(c,col->id,pw,&tok,&E)&&tok)
+{ PhilatelistCollection *col=NULL; gchar *pw=request_form_value(q,"password"),*tok=NULL; gchar *days_text=request_form_value(q,"valid_days"); gchar *expires_at=NULL; GError *E=NULL;
+  if(days_text&&days_text[0]){ guint64 days=0; if(philatelist_input_parse_uint64(days_text,&days,NULL)&&days>0){ GDateTime *now=g_date_time_new_now_utc(); GDateTime *exp=g_date_time_add_days(now,(gint)days); expires_at=g_date_time_format(exp,"%Y-%m-%d %H:%M:%S"); g_date_time_unref(now); g_date_time_unref(exp); } }
+  if(c&&philatelist_collection_get_by_slug(c,slug,&col,&E)&&col&&pw&&philatelist_share_create_collection_link(c,col->id,pw,expires_at,&tok,&E)&&tok)
   {gchar *p=g_strdup_printf("/share/%s",tok);set_html_response(r,200,philatelist_render_admin_share_created(col,p));g_free(p);}
   else{const gchar*m=E?E->message:"invalid";if(col)set_html_response(r,400,philatelist_render_admin_share_form(col,m,csrf));
   else set_html_response(r,404,philatelist_render_error_page(404, "未找到", "页面不存在"));g_clear_error(&E);}
-  philatelist_collection_free(col);g_free(pw);g_free(tok);}
+  philatelist_collection_free(col);g_free(pw);g_free(tok);g_free(days_text);g_free(expires_at);}
 
 void philatelist_handler_admin_update_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *slug, const gchar *csrf)
 { gchar*ns=request_form_value(q,"slug"),*ti=request_form_value(q,"title"),*de=request_form_value(q,"description");

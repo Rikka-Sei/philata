@@ -36,7 +36,14 @@ check_PROGRAMS = \
 	test_thumbnail \
 	test_sql_boundary \
 	test_tmpl_value \
-	test_tmpl_lexer
+	test_tmpl_lexer \
+	test_upload_limits \
+	test_log \
+	test_comment \
+	test_backup \
+	test_rate_limit \
+	test_exif \
+	test_i18n
 
 dist_noinst_SCRIPTS = \
 	run_mariadb_integration.sh
@@ -65,3 +72,10 @@ test_thumbnail_SOURCES = test_thumbnail.c
 test_sql_boundary_SOURCES = test_sql_boundary.c
 test_tmpl_value_SOURCES = test_tmpl_value.c
 test_tmpl_lexer_SOURCES = test_tmpl_lexer.c
+test_upload_limits_SOURCES = test_upload_limits.c
+test_log_SOURCES = test_log.c
+test_comment_SOURCES = test_comment.c
+test_backup_SOURCES = test_backup.c
+test_rate_limit_SOURCES = test_rate_limit.c
+test_exif_SOURCES = test_exif.c
+test_i18n_SOURCES = test_i18n.c

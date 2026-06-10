@@ -2,6 +2,7 @@
 #define PHILATELIST_CONFIG_H
 
 #include <glib.h>
+#include "philatelist/limits.h"
 
 G_BEGIN_DECLS
 
@@ -29,6 +30,7 @@ typedef struct {
   guint http_port;
   gchar *gemini_listen;
   guint gemini_port;
+  gboolean gemini_enabled;
   gchar *tls_cert_file;
   gchar *tls_key_file;
   PhilatelistDbBackend db_backend;
@@ -40,6 +42,7 @@ typedef struct {
   gchar *mariadb_password;
   gchar *migration_dir;
   gchar *storage_root_dir;
+  gchar *locale_dir;
   GArray *http_thumbnail_formats;
   GArray *gemini_thumbnail_formats;
   gchar *template_user_override_dir;
@@ -49,6 +52,13 @@ typedef struct {
   gboolean template_render_cache_enabled;
   guint template_render_cache_entries;
   guint template_render_cache_ttl_sec;
+  PhilatelistLimits limits;
+  gchar *log_level;
+  gboolean log_to_stdout;
+  gboolean log_to_file;
+  gboolean log_to_syslog;
+  gchar *log_file;
+  gchar *log_syslog_facility;
 } PhilatelistConfig;
 
 GQuark philatelist_config_error_quark(void);

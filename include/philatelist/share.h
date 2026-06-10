@@ -21,6 +21,7 @@ GQuark philatelist_share_error_quark(void);
 gboolean philatelist_share_create_collection_link(const PhilatelistConfig *config,
                                                   gint64 collection_id,
                                                   const gchar *password,
+                                                  const gchar *expires_at,
                                                   gchar **share_token,
                                                   GError **error);
 

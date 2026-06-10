@@ -28,6 +28,14 @@ gboolean philatelist_storage_store_image(const PhilatelistConfig *config,
 gchar *philatelist_storage_absolute_path(const PhilatelistConfig *config,
                                          const gchar *relative_path);
 
+gboolean philatelist_storage_read_image(const PhilatelistConfig *config,
+                                        const gchar *relative_path,
+                                        guint8 **data,
+                                        gsize *data_len,
+                                        GError **error);
+
+const gchar *philatelist_storage_backend_name(const PhilatelistConfig *config);
+
 G_END_DECLS
 
 #endif

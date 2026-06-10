@@ -161,6 +161,96 @@ test_store_jpeg_with_generated_name(void)
   g_free(root_dir);
 }
 
+static void
+test_read_image_round_trip(void)
+{
+  gchar *root_dir = g_dir_make_tmp("philatelist-storage-read-XXXXXX", NULL);
+  PhilatelistConfig config;
+  gchar *relative_path = NULL;
+  gchar *absolute_path = NULL;
+  guint8 *read_data = NULL;
+  gsize read_len = 0;
+  gchar *month_dir = NULL;
+  gchar *year_dir = NULL;
+  gchar *images_dir = NULL;
+  GError *error = NULL;
+
+  g_assert_nonnull(root_dir);
+  init_storage_config(&config, root_dir);
+
+  g_assert_true(philatelist_storage_store_image(&config,
+                                                "stamp.png",
+                                                png_bytes,
+                                                sizeof(png_bytes),
+                                                &relative_path,
+                                                &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_storage_read_image(&config,
+                                               relative_path,
+                                               &read_data,
+                                               &read_len,
+                                               &error));
+  g_assert_no_error(error);
+  g_assert_cmpuint(read_len, ==, sizeof(png_bytes));
+  g_assert_cmpint(memcmp(read_data, png_bytes, sizeof(png_bytes)), ==, 0);
+
+  absolute_path = philatelist_storage_absolute_path(&config, relative_path);
+  month_dir = g_path_get_dirname(absolute_path);
+  year_dir = g_path_get_dirname(month_dir);
+  images_dir = g_path_get_dirname(year_dir);
+  g_assert_cmpint(g_remove(absolute_path), ==, 0);
+  g_assert_cmpint(g_rmdir(month_dir), ==, 0);
+  g_assert_cmpint(g_rmdir(year_dir), ==, 0);
+  g_assert_cmpint(g_rmdir(images_dir), ==, 0);
+  g_assert_cmpint(g_rmdir(root_dir), ==, 0);
+
+  g_free(read_data);
+  g_free(relative_path);
+  g_free(absolute_path);
+  g_free(month_dir);
+  g_free(year_dir);
+  g_free(images_dir);
+  clear_inline_config(&config);
+  g_free(root_dir);
+}
+
+static void
+test_read_image_rejects_path_traversal(void)
+{
+  gchar *root_dir = g_dir_make_tmp("philatelist-storage-traverse-XXXXXX", NULL);
+  PhilatelistConfig config;
+  guint8 *read_data = NULL;
+  gsize read_len = 0;
+  GError *error = NULL;
+
+  g_assert_nonnull(root_dir);
+  init_storage_config(&config, root_dir);
+
+  g_assert_false(philatelist_storage_read_image(&config,
+                                                "../../etc/passwd",
+                                                &read_data,
+                                                &read_len,
+                                                &error));
+  g_assert_error(error, PHILATELIST_STORAGE_ERROR, PHILATELIST_STORAGE_ERROR_INVALID_FILENAME);
+  g_assert_null(read_data);
+  g_clear_error(&error);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_rmdir(root_dir), ==, 0);
+  g_free(root_dir);
+}
+
+static void
+test_storage_backend_name_is_local(void)
+{
+  PhilatelistConfig config;
+
+  init_storage_config(&config, "/tmp/philatelist-storage-backend");
+  g_assert_cmpstr(philatelist_storage_backend_name(&config), ==, "local");
+  clear_inline_config(&config);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -172,6 +262,12 @@ main(int argc, char **argv)
                   test_rejects_dangerous_filename_and_unknown_format);
   g_test_add_func("/storage/store-jpeg-with-generated-name",
                   test_store_jpeg_with_generated_name);
+  g_test_add_func("/storage/read-image-round-trip",
+                  test_read_image_round_trip);
+  g_test_add_func("/storage/read-image-rejects-path-traversal",
+                  test_read_image_rejects_path_traversal);
+  g_test_add_func("/storage/backend-name-is-local",
+                  test_storage_backend_name_is_local);
 
   return g_test_run();
 }

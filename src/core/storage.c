@@ -120,13 +120,34 @@ philatelist_storage_error_quark(void)
   return g_quark_from_static_string("philatelist-storage-error");
 }
 
-gboolean
-philatelist_storage_store_image(const PhilatelistConfig *config,
-                                const gchar *original_filename,
-                                const guint8 *data,
-                                gsize data_len,
-                                gchar **relative_path,
-                                GError **error)
+/* ------------------------------------------------------------------------- *
+ * Local filesystem backend
+ *
+ * Each backend implements the PhilatelistStorageBackend vtable below. The
+ * public API at the bottom of this file never touches the filesystem directly
+ * — it always goes through the backend selected for the active configuration,
+ * so an object-storage backend (e.g. S3) can be added without changing any
+ * caller. The local backend keeps blobs under config->storage_root_dir.
+ * ------------------------------------------------------------------------- */
+
+static gchar *
+local_absolute_path(const PhilatelistConfig *config,
+                    const gchar *relative_path)
+{
+  g_return_val_if_fail(config != NULL, NULL);
+  g_return_val_if_fail(config->storage_root_dir != NULL, NULL);
+  g_return_val_if_fail(relative_path_valid(relative_path), NULL);
+
+  return g_build_filename(config->storage_root_dir, relative_path, NULL);
+}
+
+static gboolean
+local_store_image(const PhilatelistConfig *config,
+                  const gchar *original_filename,
+                  const guint8 *data,
+                  gsize data_len,
+                  gchar **relative_path,
+                  GError **error)
 {
   const gchar *extension = NULL;
   gchar *generated_relative_path = NULL;
@@ -171,7 +192,7 @@ philatelist_storage_store_image(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  absolute_path = philatelist_storage_absolute_path(config, generated_relative_path);
+  absolute_path = local_absolute_path(config, generated_relative_path);
   parent_dir = g_path_get_dirname(absolute_path);
   if (g_mkdir_with_parents(parent_dir, 0755) != 0 ||
       !g_file_set_contents(absolute_path, (const gchar *) data, (gssize) data_len, NULL)) {
@@ -190,7 +211,7 @@ philatelist_storage_store_image(const PhilatelistConfig *config,
   *relative_path = generated_relative_path;
 
   {
-    gchar *abs = philatelist_storage_absolute_path(config, generated_relative_path);
+    gchar *abs = local_absolute_path(config, generated_relative_path);
     generate_thumbnails(abs);
     g_free(abs);
   }
@@ -198,13 +219,125 @@ philatelist_storage_store_image(const PhilatelistConfig *config,
   return TRUE;
 }
 
+static gboolean
+local_read_image(const PhilatelistConfig *config,
+                 const gchar *relative_path,
+                 guint8 **data,
+                 gsize *data_len,
+                 GError **error)
+{
+  gchar *absolute_path = NULL;
+  gchar *contents = NULL;
+  gsize length = 0;
+
+  g_return_val_if_fail(data != NULL, FALSE);
+  g_return_val_if_fail(data_len != NULL, FALSE);
+
+  *data = NULL;
+  *data_len = 0;
+
+  if (config == NULL || config->storage_root_dir == NULL || config->storage_root_dir[0] == '\0') {
+    g_set_error(error,
+                PHILATELIST_STORAGE_ERROR,
+                PHILATELIST_STORAGE_ERROR_CONFIG,
+                "storage root directory is not configured");
+    return FALSE;
+  }
+
+  /* Reuse the path validator that store/absolute_path rely on so a request
+   * for "../../etc/passwd" can never escape the storage root. */
+  if (!relative_path_valid(relative_path)) {
+    g_set_error(error,
+                PHILATELIST_STORAGE_ERROR,
+                PHILATELIST_STORAGE_ERROR_INVALID_FILENAME,
+                "invalid storage path");
+    return FALSE;
+  }
+
+  absolute_path = g_build_filename(config->storage_root_dir, relative_path, NULL);
+  if (!g_file_get_contents(absolute_path, &contents, &length, error)) {
+    g_free(absolute_path);
+    return FALSE;
+  }
+
+  g_free(absolute_path);
+  *data = (guint8 *) contents;
+  *data_len = length;
+  return TRUE;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Backend vtable + selection
+ * ------------------------------------------------------------------------- */
+
+typedef struct {
+  const char *name;
+  gboolean (*store)(const PhilatelistConfig *config,
+                    const gchar *original_filename,
+                    const guint8 *data,
+                    gsize data_len,
+                    gchar **relative_path,
+                    GError **error);
+  gboolean (*read)(const PhilatelistConfig *config,
+                   const gchar *relative_path,
+                   guint8 **data,
+                   gsize *data_len,
+                   GError **error);
+  gchar *(*absolute_path)(const PhilatelistConfig *config,
+                          const gchar *relative_path);
+} PhilatelistStorageBackend;
+
+static const PhilatelistStorageBackend local_backend = {
+  "local",
+  local_store_image,
+  local_read_image,
+  local_absolute_path
+};
+
+static const PhilatelistStorageBackend *
+storage_backend_for(const PhilatelistConfig *config)
+{
+  /* Only the local filesystem backend exists today. Object-storage backends
+   * (e.g. S3) implement this same vtable and would be selected here based on
+   * configuration, without touching any of the public delegators below. */
+  (void) config;
+  return &local_backend;
+}
+
+/* ------------------------------------------------------------------------- *
+ * Public API — thin delegators over the selected backend
+ * ------------------------------------------------------------------------- */
+
+gboolean
+philatelist_storage_store_image(const PhilatelistConfig *config,
+                                const gchar *original_filename,
+                                const guint8 *data,
+                                gsize data_len,
+                                gchar **relative_path,
+                                GError **error)
+{
+  return storage_backend_for(config)->store(config, original_filename, data, data_len, relative_path, error);
+}
+
 gchar *
 philatelist_storage_absolute_path(const PhilatelistConfig *config,
                                   const gchar *relative_path)
 {
-  g_return_val_if_fail(config != NULL, NULL);
-  g_return_val_if_fail(config->storage_root_dir != NULL, NULL);
-  g_return_val_if_fail(relative_path_valid(relative_path), NULL);
+  return storage_backend_for(config)->absolute_path(config, relative_path);
+}
 
-  return g_build_filename(config->storage_root_dir, relative_path, NULL);
+gboolean
+philatelist_storage_read_image(const PhilatelistConfig *config,
+                               const gchar *relative_path,
+                               guint8 **data,
+                               gsize *data_len,
+                               GError **error)
+{
+  return storage_backend_for(config)->read(config, relative_path, data, data_len, error);
+}
+
+const gchar *
+philatelist_storage_backend_name(const PhilatelistConfig *config)
+{
+  return storage_backend_for(config)->name;
 }

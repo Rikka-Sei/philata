@@ -22,12 +22,16 @@ typedef struct {
   GHashTable *cookies;
   GHashTable *query_params;
   GHashTable *file_fields;
+  const gchar *client_ip; /* 客户端 IP 文本，用于速率限制；未知时为 NULL */
+  const gchar *if_none_match; /* If-None-Match 请求头，用于条件请求 304；无则 NULL */
+  const gchar *accept_language; /* Accept-Language 请求头，用于 i18n locale 协商；无则 NULL */
 } PhilatelistHttpRequest;
 
 typedef struct {
   guint status_code;
   gchar *content_type;
   gchar *body;
+  gsize body_length;
   GHashTable *headers;
 } PhilatelistHttpResponse;
 

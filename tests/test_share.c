@@ -68,6 +68,7 @@ test_create_and_authenticate_collection_share_link(void)
   g_assert_true(philatelist_share_create_collection_link(&config,
                                                          collection_id,
                                                          "share-password-123",
+                                                         NULL,
                                                          &share_token,
                                                          &error));
   g_assert_no_error(error);
@@ -106,6 +107,113 @@ test_create_and_authenticate_collection_share_link(void)
   g_free(migration_dir);
 }
 
+static void
+test_expired_collection_share_link_is_rejected(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-share-expiry.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  gint64 collection_id = 0;
+  gint64 resolved_collection_id = 0;
+  gchar *share_token = NULL;
+  gboolean authenticated = FALSE;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "expired-album",
+                                              "Expired Album",
+                                              "Only reachable via an expired share",
+                                              FALSE,
+                                              &collection_id,
+                                              &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_share_create_collection_link(&config,
+                                                         collection_id,
+                                                         "share-password-123",
+                                                         "2000-01-01 00:00:00",
+                                                         &share_token,
+                                                         &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(share_token);
+
+  resolved_collection_id = 0;
+  g_assert_true(philatelist_share_lookup_collection_id(&config, share_token, &resolved_collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_cmpint(resolved_collection_id, ==, 0);
+
+  authenticated = TRUE;
+  resolved_collection_id = 0;
+  g_assert_true(philatelist_share_authenticate_collection_link(&config,
+                                                               share_token,
+                                                               "share-password-123",
+                                                               &authenticated,
+                                                               &resolved_collection_id,
+                                                               &error));
+  g_assert_no_error(error);
+  g_assert_false(authenticated);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(share_token);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_unexpired_collection_share_link_is_resolvable(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-share-future.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  gint64 collection_id = 0;
+  gint64 resolved_collection_id = 0;
+  gchar *share_token = NULL;
+  gboolean authenticated = FALSE;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config,
+                                              "future-album",
+                                              "Future Album",
+                                              "Reachable until the far future",
+                                              FALSE,
+                                              &collection_id,
+                                              &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_share_create_collection_link(&config,
+                                                         collection_id,
+                                                         "share-password-123",
+                                                         "2999-01-01 00:00:00",
+                                                         &share_token,
+                                                         &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_share_authenticate_collection_link(&config,
+                                                               share_token,
+                                                               "share-password-123",
+                                                               &authenticated,
+                                                               &resolved_collection_id,
+                                                               &error));
+  g_assert_no_error(error);
+  g_assert_true(authenticated);
+  g_assert_cmpint(resolved_collection_id, ==, collection_id);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(share_token);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -114,6 +222,10 @@ main(int argc, char **argv)
 
   g_test_add_func("/share/create-and-authenticate-collection-link",
                   test_create_and_authenticate_collection_share_link);
+  g_test_add_func("/share/expired-collection-link-rejected",
+                  test_expired_collection_share_link_is_rejected);
+  g_test_add_func("/share/unexpired-collection-link-resolvable",
+                  test_unexpired_collection_share_link_is_resolvable);
 
   return g_test_run();
 }

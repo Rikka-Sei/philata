@@ -5,6 +5,7 @@
 #include "philatelist/http_server.h"
 
 void set_html_response(PhilatelistHttpResponse *r, guint code, gchar *body);
+void set_binary_response(PhilatelistHttpResponse *r, guint code, const gchar *content_type, guint8 *data, gsize data_len);
 void set_redirect_response(PhilatelistHttpResponse *r, guint code, const gchar *loc);
 void set_response_header(PhilatelistHttpResponse *r, const gchar *name, const gchar *value);
 const gchar *request_query_value(const PhilatelistHttpRequest *req, const gchar *name);
@@ -14,7 +15,7 @@ PhilatelistHttpUpload *request_file_value(const PhilatelistHttpRequest *req, con
 gboolean request_checkbox_enabled(const PhilatelistHttpRequest *req, const gchar *name);
 gboolean request_session_username(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, gchar **user);
 gboolean request_authenticated_admin(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, gchar **user, gchar **csrf);
-gboolean request_csrf_token_matches_session(const PhilatelistHttpRequest *q, const gchar *user);
+gboolean request_csrf_token_matches_session(const PhilatelistHttpRequest *q, const gchar *session_cookie);
 
 void philatelist_handler_homepage(const PhilatelistConfig *c, PhilatelistHttpResponse *r);
 void philatelist_handler_collections(const PhilatelistConfig *c, PhilatelistHttpResponse *r);
@@ -24,6 +25,10 @@ void philatelist_handler_tag_detail(const PhilatelistConfig *c, const Philatelis
 void philatelist_handler_collection_detail(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
 void philatelist_handler_stamp_detail(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
 void philatelist_handler_share_view(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
+void philatelist_handler_media(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
+void philatelist_handler_stamp_comment_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *id_text);
+void philatelist_handler_admin_comments(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r);
+void philatelist_handler_admin_comment_moderate_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *id_text);
 
 void philatelist_handler_admin_login_get(const PhilatelistConfig *c, PhilatelistHttpResponse *r);
 void philatelist_handler_admin_dashboard(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *user);
@@ -43,6 +48,15 @@ typedef struct {
   GHashTable *query_params;
   GHashTable *file_fields;
   struct MHD_PostProcessor *post_processor;
+  gboolean skip_post_processing;
+  gboolean request_body_limit_exceeded;
+  gboolean upload_limit_exceeded;
+  gsize request_body_limit;
+  gsize request_body_size;
+  gsize form_field_limit;
+  gsize upload_file_limit;
+  guint multipart_file_count_limit;
+  guint multipart_file_count;
 } HttpConnectionState;
 
 #endif

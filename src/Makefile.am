@@ -12,6 +12,7 @@ AM_CPPFLAGS = \
 BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/admin/collection_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/collection_history.html.tpl \
+	$(top_srcdir)/templates/builtin/admin/comments.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/dashboard.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/login.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/share_created.html.tpl \
@@ -44,6 +45,7 @@ CLEANFILES = server/templates_builtin.c
 
 bin_PROGRAMS = \
 	philatelist-admin \
+	philatelist-backup \
 	philatelist-migrate \
 	philatelistd
 
@@ -51,8 +53,12 @@ noinst_LTLIBRARIES = libphilatelist.la
 
 libphilatelist_la_SOURCES = \
 	core/config.c \
+	core/backup.c \
+	core/exif.c \
+	core/i18n.c \
 	core/input.c \
 	core/log.c \
+	core/rate_limit.c \
 	core/orm.c \
 	core/orm_pool.c \
 	core/migrate.c \
@@ -73,6 +79,7 @@ libphilatelist_la_SOURCES = \
 	domain/tag.c \
 	domain/search.c \
 	domain/share.c \
+	domain/comment.c \
 	repo/auth_repo.c \
 	repo/auth_repo.h \
 	repo/session_repo.c \
@@ -87,6 +94,8 @@ libphilatelist_la_SOURCES = \
 	repo/search_repo.h \
 	repo/share_repo.c \
 	repo/share_repo.h \
+	repo/comment_repo.c \
+	repo/comment_repo.h \
 	server/http.c \
 	server/handler_public.c \
 	server/handler_admin.c \
@@ -100,14 +109,19 @@ libphilatelist_la_SOURCES = \
 
 nobase_noinst_HEADERS = \
 	$(top_srcdir)/include/philatelist/auth.h \
+	$(top_srcdir)/include/philatelist/backup.h \
 	$(top_srcdir)/include/philatelist/collection.h \
+	$(top_srcdir)/include/philatelist/comment.h \
 	$(top_srcdir)/include/philatelist/config.h \
+	$(top_srcdir)/include/philatelist/exif.h \
 	$(top_srcdir)/include/philatelist/gemini_server.h \
 	$(top_srcdir)/include/philatelist/http_server.h \
+	$(top_srcdir)/include/philatelist/i18n.h \
 	$(top_srcdir)/include/philatelist/image_policy.h \
 	$(top_srcdir)/include/philatelist/input.h \
 	$(top_srcdir)/include/philatelist/migrate.h \
 	$(top_srcdir)/include/philatelist/orm.h \
+	$(top_srcdir)/include/philatelist/rate_limit.h \
 	$(top_srcdir)/include/philatelist/render.h \
 	$(top_srcdir)/include/philatelist/routes.h \
 	$(top_srcdir)/include/philatelist/search.h \
@@ -133,6 +147,11 @@ philatelist_admin_LDADD = \
 
 philatelist_migrate_SOURCES = cli/migrate.c
 philatelist_migrate_LDADD = \
+	libphilatelist.la \
+	$(PHILATELIST_DEPS_LIBS)
+
+philatelist_backup_SOURCES = cli/backup.c
+philatelist_backup_LDADD = \
 	libphilatelist.la \
 	$(PHILATELIST_DEPS_LIBS)
 

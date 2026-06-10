@@ -113,6 +113,11 @@ philatelist_stamp_free(PhilatelistStamp *stamp)
   g_free(stamp->title);
   g_free(stamp->description);
   g_free(stamp->image_path);
+  g_free(stamp->exif_taken_at);
+  g_free(stamp->exif_camera_make);
+  g_free(stamp->exif_camera_model);
+  g_free(stamp->exif_gps_latitude);
+  g_free(stamp->exif_gps_longitude);
   g_free(stamp);
 }
 
@@ -151,6 +156,27 @@ philatelist_stamp_create(const PhilatelistConfig *config,
                                               input.image_path, stamp_id, error);
   philatelist_orm_close(orm);
   normalized_stamp_input_clear(&input);
+  return ok;
+}
+
+gboolean
+philatelist_stamp_set_exif(const PhilatelistConfig *config,
+                           gint64 stamp_id,
+                           const PhilatelistExif *exif,
+                           GError **error)
+{
+  PhilatelistOrm *orm = NULL;
+  gboolean ok = FALSE;
+
+  g_return_val_if_fail(exif != NULL, FALSE);
+
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
+    return FALSE;
+  }
+
+  ok = philatelist_stamp_repo_update_exif(orm, stamp_id, exif, error);
+  philatelist_orm_close(orm);
   return ok;
 }
 
@@ -210,6 +236,41 @@ philatelist_stamp_get_public_by_id(const PhilatelistConfig *config,
   g_return_val_if_fail(stamp != NULL, FALSE);
   *stamp = NULL;
   ok = philatelist_stamp_repo_get_by_id(orm, stamp_id, TRUE, stamp, error);
+  philatelist_orm_close(orm);
+  return ok;
+}
+
+gboolean
+philatelist_stamp_image_visibility(const PhilatelistConfig *config,
+                                   const gchar *image_path,
+                                   gboolean *found,
+                                   gboolean *is_public,
+                                   gint64 *collection_id,
+                                   GError **error)
+{
+  PhilatelistOrm *orm = NULL;
+  gboolean ok = FALSE;
+
+  g_return_val_if_fail(found != NULL, FALSE);
+
+  *found = FALSE;
+  if (is_public != NULL) {
+    *is_public = FALSE;
+  }
+  if (collection_id != NULL) {
+    *collection_id = 0;
+  }
+
+  if (image_path == NULL || image_path[0] == '\0') {
+    return TRUE;
+  }
+
+  orm = philatelist_orm_open(config, error);
+  if (orm == NULL) {
+    return FALSE;
+  }
+
+  ok = philatelist_stamp_repo_image_visibility(orm, image_path, found, is_public, collection_id, error);
   philatelist_orm_close(orm);
   return ok;
 }

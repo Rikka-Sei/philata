@@ -8,6 +8,7 @@
 
 #define PHILATELIST_SESSION_TOKEN_BYTES 32
 #define PHILATELIST_SESSION_TOKEN_HEX_BYTES ((PHILATELIST_SESSION_TOKEN_BYTES * 2) + 1)
+#define PHILATELIST_SESSION_TOKEN_SEPARATOR "."
 
 static gboolean
 ensure_sodium_ready(GError **error)
@@ -70,6 +71,13 @@ validate_token_format(const gchar *session_token,
 }
 
 static gchar *
+combine_session_and_csrf_tokens(const gchar *session_token,
+                               const gchar *csrf_token)
+{
+  return g_strconcat(session_token, PHILATELIST_SESSION_TOKEN_SEPARATOR, csrf_token, NULL);
+}
+
+static gchar *
 generate_session_token(GError **error)
 {
   unsigned char raw[PHILATELIST_SESSION_TOKEN_BYTES];
@@ -129,6 +137,7 @@ philatelist_session_create_for_admin(const PhilatelistConfig *config,
   PhilatelistOrm *orm = NULL;
   gchar *normalized_username = NULL;
   gchar *generated_token = NULL;
+  gchar *generated_csrf_token = NULL;
   gchar *expires_at = NULL;
   gint64 admin_id = 0;
   gboolean admin_found = FALSE;
@@ -145,6 +154,13 @@ philatelist_session_create_for_admin(const PhilatelistConfig *config,
   generated_token = generate_session_token(error);
   if (generated_token == NULL) {
     g_free(normalized_username);
+    return FALSE;
+  }
+
+  generated_csrf_token = generate_session_token(error);
+  if (generated_csrf_token == NULL) {
+    g_free(normalized_username);
+    g_free(generated_token);
     return FALSE;
   }
 
@@ -168,14 +184,79 @@ philatelist_session_create_for_admin(const PhilatelistConfig *config,
   ok = philatelist_session_repo_create(orm, admin_id, generated_token,
                                        expires_at, error);
   if (ok) {
-    *session_token = g_strdup(generated_token);
+    *session_token = combine_session_and_csrf_tokens(generated_token,
+                                                    generated_csrf_token);
   }
 
   philatelist_orm_close(orm);
   g_free(normalized_username);
   g_free(generated_token);
+  g_free(generated_csrf_token);
   g_free(expires_at);
   return ok;
+}
+
+gboolean
+philatelist_session_split_cookie_value(const gchar *cookie_value,
+                                     gchar **session_token,
+                                     gchar **csrf_token,
+                                     GError **error)
+{
+  const gchar *separator = NULL;
+  gchar *derived_session_token = NULL;
+  gchar *derived_csrf_token = NULL;
+
+  g_return_val_if_fail(session_token != NULL, FALSE);
+  g_return_val_if_fail(csrf_token != NULL, FALSE);
+
+  *session_token = NULL;
+  *csrf_token = NULL;
+
+  if (cookie_value == NULL || cookie_value[0] == '\0') {
+    g_set_error(error,
+                PHILATELIST_SESSION_ERROR,
+                PHILATELIST_SESSION_ERROR_INVALID_TOKEN,
+                "invalid session token");
+    return FALSE;
+  }
+
+  separator = g_strstr_len(cookie_value, -1, PHILATELIST_SESSION_TOKEN_SEPARATOR);
+  if (separator == NULL) {
+    if (!validate_token_format(cookie_value, error)) {
+      return FALSE;
+    }
+
+    *session_token = g_strdup(cookie_value);
+    *csrf_token = NULL;
+    return TRUE;
+  }
+
+  derived_session_token = g_strndup(cookie_value,
+                                   (gsize) (separator - cookie_value));
+  derived_csrf_token = g_strdup(separator + 1);
+
+  if (derived_session_token == NULL ||
+      derived_csrf_token == NULL ||
+      derived_session_token[0] == '\0' ||
+      derived_csrf_token[0] == '\0' ||
+      g_strstr_len(derived_csrf_token,
+                   -1,
+                   PHILATELIST_SESSION_TOKEN_SEPARATOR) != NULL ||
+      !validate_token_format(derived_session_token, error) ||
+      !validate_token_format(derived_csrf_token, error)) {
+    g_clear_error(error);
+    g_set_error(error,
+                PHILATELIST_SESSION_ERROR,
+                PHILATELIST_SESSION_ERROR_INVALID_TOKEN,
+                "invalid session token");
+    g_free(derived_session_token);
+    g_free(derived_csrf_token);
+    return FALSE;
+  }
+
+  *session_token = derived_session_token;
+  *csrf_token = derived_csrf_token;
+  return TRUE;
 }
 
 gboolean
@@ -190,22 +271,32 @@ philatelist_session_validate(const PhilatelistConfig *config,
   GDateTime *now = NULL;
   GDateTime *expires_at = NULL;
   gboolean ok = FALSE;
+  gchar *cookie_session_token = NULL;
+  gchar *cookie_csrf_token = NULL;
 
   g_return_val_if_fail(username != NULL, FALSE);
   *username = NULL;
 
-  if (!validate_token_format(session_token, error)) {
+  if (!philatelist_session_split_cookie_value(session_token,
+                                             &cookie_session_token,
+                                             &cookie_csrf_token,
+                                             error)) {
+    g_free(cookie_csrf_token);
     return FALSE;
   }
+  g_free(cookie_csrf_token);
 
   orm = philatelist_orm_open(config, error);
   if (orm == NULL) {
+    g_free(cookie_session_token);
     return FALSE;
   }
 
-  ok = philatelist_session_repo_lookup(orm, session_token,
+  ok = philatelist_session_repo_lookup(orm,
+                                       cookie_session_token,
                                        &db_username, &db_expires_at, error);
   philatelist_orm_close(orm);
+  g_free(cookie_session_token);
 
   if (!ok) {
     return FALSE;
@@ -242,18 +333,27 @@ philatelist_session_revoke(const PhilatelistConfig *config,
 {
   PhilatelistOrm *orm = NULL;
   gint changed = -1;
+  gchar *cookie_session_token = NULL;
+  gchar *cookie_csrf_token = NULL;
 
-  if (!validate_token_format(session_token, error)) {
+  if (!philatelist_session_split_cookie_value(session_token,
+                                             &cookie_session_token,
+                                             &cookie_csrf_token,
+                                             error)) {
+    g_free(cookie_csrf_token);
     return FALSE;
   }
+  g_free(cookie_csrf_token);
 
   orm = philatelist_orm_open(config, error);
   if (orm == NULL) {
+    g_free(cookie_session_token);
     return FALSE;
   }
 
-  changed = philatelist_session_repo_revoke(orm, session_token, error);
+  changed = philatelist_session_repo_revoke(orm, cookie_session_token, error);
   philatelist_orm_close(orm);
+  g_free(cookie_session_token);
 
   return philatelist_orm_non_select_succeeded(changed);
 }

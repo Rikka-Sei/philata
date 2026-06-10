@@ -201,6 +201,114 @@ test_rejects_missing_collection_and_invalid_title(void)
   g_free(migration_dir);
 }
 
+static void
+test_image_visibility_reflects_collection(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-stamp-visibility.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  gint64 public_collection_id = 0;
+  gint64 private_collection_id = 0;
+  gboolean found = FALSE;
+  gboolean is_public = FALSE;
+  gint64 owner_collection_id = 0;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config, "china-1897", "China 1897",
+                                              "Public", TRUE, &public_collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config, "private-album", "Private Album",
+                                              "Private", FALSE, &private_collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_stamp_create(&config, public_collection_id, "Public Stamp",
+                                         "", "images/2024/01/pub.jpg", NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_stamp_create(&config, private_collection_id, "Private Stamp",
+                                         "", "images/2024/01/priv.jpg", NULL, &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_stamp_image_visibility(&config, "images/2024/01/pub.jpg",
+                                                   &found, &is_public, &owner_collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_true(found);
+  g_assert_true(is_public);
+  g_assert_cmpint(owner_collection_id, ==, public_collection_id);
+
+  found = FALSE;
+  is_public = TRUE;
+  owner_collection_id = 0;
+  g_assert_true(philatelist_stamp_image_visibility(&config, "images/2024/01/priv.jpg",
+                                                   &found, &is_public, &owner_collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_true(found);
+  g_assert_false(is_public);
+  g_assert_cmpint(owner_collection_id, ==, private_collection_id);
+
+  found = TRUE;
+  g_assert_true(philatelist_stamp_image_visibility(&config, "images/2024/01/missing.jpg",
+                                                   &found, &is_public, &owner_collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_false(found);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_set_and_get_stamp_exif(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-stamp-exif.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  gint64 collection_id = 0;
+  gint64 stamp_id = 0;
+  PhilatelistStamp *stamp = NULL;
+  PhilatelistExif exif;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config, "exif-album", "EXIF Album",
+                                              "", TRUE, &collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_stamp_create(&config, collection_id, "Stamp",
+                                         "desc", "img.jpg", &stamp_id, &error));
+  g_assert_no_error(error);
+
+  /* 写入 EXIF，再读回核对；默认不公开的 GPS 字段也应持久化，供管理员查看。 */
+  memset(&exif, 0, sizeof(exif));
+  exif.taken_at = (gchar *) "2024:06:01 10:30:00";
+  exif.camera_make = (gchar *) "Canon";
+  exif.camera_model = (gchar *) "EOS R5";
+  exif.gps_latitude = (gchar *) "31/1, 14/1, 0/1";
+  exif.gps_longitude = (gchar *) "121/1, 28/1, 0/1";
+  g_assert_true(philatelist_stamp_set_exif(&config, stamp_id, &exif, &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philatelist_stamp_get_by_id(&config, stamp_id, &stamp, &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(stamp);
+  g_assert_cmpstr(stamp->exif_taken_at, ==, "2024:06:01 10:30:00");
+  g_assert_cmpstr(stamp->exif_camera_make, ==, "Canon");
+  g_assert_cmpstr(stamp->exif_camera_model, ==, "EOS R5");
+  g_assert_cmpstr(stamp->exif_gps_latitude, ==, "31/1, 14/1, 0/1");
+  g_assert_cmpstr(stamp->exif_gps_longitude, ==, "121/1, 28/1, 0/1");
+
+  philatelist_stamp_free(stamp);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -213,6 +321,10 @@ main(int argc, char **argv)
                   test_get_public_stamp_by_id_respects_collection_visibility);
   g_test_add_func("/stamp/rejects-missing-collection-and-invalid-title",
                   test_rejects_missing_collection_and_invalid_title);
+  g_test_add_func("/stamp/image-visibility-reflects-collection",
+                  test_image_visibility_reflects_collection);
+  g_test_add_func("/stamp/set-and-get-exif",
+                  test_set_and_get_stamp_exif);
 
   return g_test_run();
 }

@@ -76,6 +76,7 @@ gboolean
 philatelist_share_create_collection_link(const PhilatelistConfig *config,
                                          gint64 collection_id,
                                          const gchar *password,
+                                         const gchar *expires_at,
                                          gchar **share_token,
                                          GError **error)
 {
@@ -116,7 +117,7 @@ philatelist_share_create_collection_link(const PhilatelistConfig *config,
   }
 
   if (!philatelist_share_repo_create(orm, collection_id, generated_token,
-                                     password_hash, NULL, error)) {
+                                     password_hash, expires_at, error)) {
     philatelist_orm_close(orm);
     philatelist_collection_free(collection);
     g_free(generated_token);

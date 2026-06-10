@@ -1,3 +1,5 @@
+#include "philatelist/comment.h"
+#include "philatelist/i18n.h"
 #include "philatelist/render.h"
 #include "philatelist/template.h"
 #include "tmpl_engine.h"
@@ -15,6 +17,46 @@ typedef struct {
 
 static GMutex renderer_lock;
 static PhilatelistRenderer *global_renderer = NULL;
+
+/* i18n：全局只读翻译目录（应用启动注入）+ 每线程当前请求 locale（HTTP 工作线程
+ * 每请求设置）。如此既线程安全又支持 per-request 语言，无需全局 setlocale（§5.5）。 */
+static PhilatelistI18n *render_i18n = NULL;       /* 当前生效目录（注入或 configure 加载） */
+static PhilatelistI18n *render_owned_i18n = NULL; /* configure 加载、render 拥有并负责释放 */
+static GPrivate render_locale_private = G_PRIVATE_INIT(g_free);
+
+void
+philatelist_render_set_i18n(PhilatelistI18n *i18n)
+{
+  render_i18n = i18n;
+}
+
+void
+philatelist_render_set_request_locale(const gchar *locale)
+{
+  g_private_replace(&render_locale_private, locale != NULL ? g_strdup(locale) : NULL);
+}
+
+/* 翻译 UI 键：用注入的全局目录 + 本线程当前请求 locale；未配置则原样返回键名。 */
+static const gchar *
+render_tr(const gchar *key)
+{
+  if (render_i18n == NULL) {
+    return key;
+  }
+  return philatelist_i18n_translate(render_i18n, g_private_get(&render_locale_private), key);
+}
+
+void
+philatelist_render_apply_request_locale(const gchar *accept_language)
+{
+  if (render_i18n != NULL) {
+    gchar *locale = philatelist_i18n_negotiate_locale(render_i18n, accept_language);
+    philatelist_render_set_request_locale(locale);
+    g_free(locale);
+  } else {
+    philatelist_render_set_request_locale(NULL);
+  }
+}
 
 static PhilatelistRenderer *
 renderer_new_from_config(const PhilatelistConfig *config,
@@ -104,21 +146,21 @@ build_nav_items(void)
   philatelist_template_value_object_set_take(item, "href",
                                              philatelist_template_value_new_string("/"));
   philatelist_template_value_object_set_take(item, "label",
-                                             philatelist_template_value_new_string("首页"));
+                                             philatelist_template_value_new_string(render_tr("nav.home")));
   philatelist_template_value_list_append_take(items, item);
 
   item = philatelist_template_value_new_object();
   philatelist_template_value_object_set_take(item, "href",
                                              philatelist_template_value_new_string("/collections"));
   philatelist_template_value_object_set_take(item, "label",
-                                             philatelist_template_value_new_string("收藏"));
+                                             philatelist_template_value_new_string(render_tr("nav.collections")));
   philatelist_template_value_list_append_take(items, item);
 
   item = philatelist_template_value_new_object();
   philatelist_template_value_object_set_take(item, "href",
                                              philatelist_template_value_new_string("/admin/login"));
   philatelist_template_value_object_set_take(item, "label",
-                                             philatelist_template_value_new_string("管理登录"));
+                                             philatelist_template_value_new_string(render_tr("nav.admin_login")));
   philatelist_template_value_list_append_take(items, item);
 
   return items;
@@ -229,6 +271,13 @@ build_stamp_value(const PhilatelistStamp *stamp)
                                              philatelist_template_value_new_string(stamp != NULL ? stamp->description : ""));
   philatelist_template_value_object_set_take(value, "image_path",
                                              philatelist_template_value_new_string(stamp != NULL ? stamp->image_path : ""));
+  /* 非 GPS 的 EXIF 字段对公众可见；GPS 默认不放入公开上下文（§4.5）。 */
+  philatelist_template_value_object_set_take(value, "exif_taken_at",
+                                             philatelist_template_value_new_string(stamp != NULL && stamp->exif_taken_at != NULL ? stamp->exif_taken_at : ""));
+  philatelist_template_value_object_set_take(value, "exif_camera_make",
+                                             philatelist_template_value_new_string(stamp != NULL && stamp->exif_camera_make != NULL ? stamp->exif_camera_make : ""));
+  philatelist_template_value_object_set_take(value, "exif_camera_model",
+                                             philatelist_template_value_new_string(stamp != NULL && stamp->exif_camera_model != NULL ? stamp->exif_camera_model : ""));
 
   return value;
 }
@@ -276,6 +325,39 @@ build_tag_list_value(const GPtrArray *tags)
   for (guint i = 0; i < tags->len; i++) {
     philatelist_template_value_list_append_take(list,
                                                 build_tag_value(g_ptr_array_index((GPtrArray *) tags, i)));
+  }
+
+  return list;
+}
+
+static PhilatelistTemplateValue *
+build_comment_value(const PhilatelistComment *comment)
+{
+  PhilatelistTemplateValue *value = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(value, "id",
+                                             philatelist_template_value_new_int64(comment != NULL ? comment->id : 0));
+  philatelist_template_value_object_set_take(value, "author_name",
+                                             philatelist_template_value_new_string(comment != NULL ? comment->author_name : ""));
+  philatelist_template_value_object_set_take(value, "body",
+                                             philatelist_template_value_new_string(comment != NULL ? comment->body : ""));
+  philatelist_template_value_object_set_take(value, "created_at",
+                                             philatelist_template_value_new_string(comment != NULL ? comment->created_at : ""));
+  return value;
+}
+
+static PhilatelistTemplateValue *
+build_comment_list_value(const GPtrArray *comments)
+{
+  PhilatelistTemplateValue *list = philatelist_template_value_new_list();
+
+  if (comments == NULL) {
+    return list;
+  }
+
+  for (guint i = 0; i < comments->len; i++) {
+    philatelist_template_value_list_append_take(list,
+                                                build_comment_value(g_ptr_array_index((GPtrArray *) comments, i)));
   }
 
   return list;
@@ -399,6 +481,16 @@ philatelist_render_configure(const PhilatelistConfig *config,
   renderer_free(global_renderer);
   global_renderer = renderer;
   g_mutex_unlock(&renderer_lock);
+
+  /* 加载 UI 翻译目录（§5.5）；失败则降级为不翻译（显示键名），但不阻断启动。 */
+  if (config != NULL && config->locale_dir != NULL && config->locale_dir[0] != '\0') {
+    PhilatelistI18n *loaded = philatelist_i18n_new(config->locale_dir, "zh", NULL);
+    if (loaded != NULL) {
+      g_clear_pointer(&render_owned_i18n, philatelist_i18n_free);
+      render_owned_i18n = loaded;
+      render_i18n = loaded;
+    }
+  }
   return TRUE;
 }
 
@@ -408,6 +500,10 @@ philatelist_render_shutdown(void)
   g_mutex_lock(&renderer_lock);
   renderer_free(global_renderer);
   global_renderer = NULL;
+  if (render_i18n == render_owned_i18n) {
+    render_i18n = NULL;
+  }
+  g_clear_pointer(&render_owned_i18n, philatelist_i18n_free);
   g_mutex_unlock(&renderer_lock);
 }
 
@@ -415,7 +511,7 @@ gchar *
 philatelist_render_public_homepage(void)
 {
   GPtrArray *collections = build_sample_collections();
-  gchar *html = philatelist_render_public_homepage_with_collections(collections);
+  gchar *html = philatelist_render_public_homepage_with_collections(collections, NULL);
 
   g_ptr_array_unref(collections);
   return html;
@@ -432,7 +528,8 @@ philatelist_render_collection_listing(void)
 }
 
 gchar *
-philatelist_render_public_homepage_with_collections(const GPtrArray *collections)
+philatelist_render_public_homepage_with_collections(const GPtrArray *collections,
+                                                    const GPtrArray *tags)
 {
   PhilatelistTemplateValue *context = build_base_context("Philatelist",
                                                          "公开收藏",
@@ -450,6 +547,8 @@ philatelist_render_public_homepage_with_collections(const GPtrArray *collections
   philatelist_template_value_object_set_take(context, "page", page);
   philatelist_template_value_object_set_take(context, "collections",
                                              build_collection_list_value(collections));
+  philatelist_template_value_object_set_take(context, "tags",
+                                             build_tag_list_value(tags));
 
   return render_template_with_fallback("public/home.html.tpl",
                                        context,
@@ -657,6 +756,28 @@ philatelist_render_admin_collection_history(const PhilatelistCollection *collect
                                        NULL,
                                        PHILATELIST_TEMPLATE_ESCAPE_HTML,
                                        "<!DOCTYPE html><html><body><h1>History</h1></body></html>");
+}
+
+gchar *
+philatelist_render_admin_comments(const GPtrArray *comments,
+                                  const gchar *csrf_token)
+{
+  PhilatelistTemplateValue *context = build_base_context("Comments",
+                                                         "评论审核",
+                                                         "审核待处理的评论。");
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  philatelist_template_value_object_set_take(context, "page", page);
+  philatelist_template_value_object_set_take(context, "comments",
+                                             build_comment_list_value(comments));
+
+  return render_template_with_fallback("admin/comments.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>Comments</h1></body></html>");
 }
 
 gchar *
@@ -902,7 +1023,8 @@ philatelist_render_gemini_collection_detail_with_stamps(const PhilatelistCollect
 
 gchar *
 philatelist_render_stamp_detail(const PhilatelistCollection *collection,
-                                const PhilatelistStamp *stamp)
+                                const PhilatelistStamp *stamp,
+                                const GPtrArray *comments)
 {
   PhilatelistTemplateValue *context = build_base_context(stamp != NULL ? stamp->title : "Stamp",
                                                          stamp != NULL ? stamp->title : "Stamp",
@@ -911,6 +1033,17 @@ philatelist_render_stamp_detail(const PhilatelistCollection *collection,
                                              build_collection_value(collection));
   philatelist_template_value_object_set_take(context, "stamp",
                                              build_stamp_value(stamp));
+  philatelist_template_value_object_set_take(context, "comments",
+                                             build_comment_list_value(comments));
+  {
+    /* 外置的 UI 字符串按当前请求 locale 翻译后注入模板（§5.5）。 */
+    PhilatelistTemplateValue *ui = philatelist_template_value_new_object();
+    philatelist_template_value_object_set_take(ui, "nav_back_to_collection",
+        philatelist_template_value_new_string(render_tr("nav.back_to_collection")));
+    philatelist_template_value_object_set_take(ui, "comment_section",
+        philatelist_template_value_new_string(render_tr("comment.section")));
+    philatelist_template_value_object_set_take(context, "ui", ui);
+  }
 
   return render_template_with_fallback("public/stamp.html.tpl",
                                        context,

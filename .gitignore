@@ -93,6 +93,7 @@ docs/philatelist_collection_web_application_requirements_design_specification.md
 
 # Binaries
 /src/philatelist-admin
+/src/philatelist-backup
 /src/philatelist-migrate
 /src/philatelistd
 

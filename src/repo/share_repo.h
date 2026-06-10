@@ -24,7 +24,7 @@ gboolean philatelist_share_repo_create(PhilatelistOrm *orm,
                                        gint64 collection_id,
                                        const gchar *share_token,
                                        const gchar *password_hash,
-                                       const gchar *created_at,
+                                       const gchar *expires_at,
                                        GError **error);
 
 G_END_DECLS
