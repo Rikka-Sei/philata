@@ -1,6 +1,6 @@
   </main>
   <footer class="site-footer">
-    <p>Philatelist · 邮票收藏馆</p>
+    <p><a href="#main">回到顶部 ↑</a></p>
   </footer>
 </body>
 </html>

@@ -8,11 +8,7 @@
 </head>
 <body>
   <a class="skip" href="#main">跳到主内容</a>
-  <header class="masthead">
-    <div class="masthead-inner">
-      <a class="wordmark" href="/">[[ site.title ]]</a>
-      <p class="tagline">邮票收藏馆</p>
-    </div>
+  <header class="topbar">
     <nav class="site-nav">
 [% for item in nav_items %]      <a href="[[ item.href ]]">[[ item.label ]]</a>
 [% endfor %]    </nav>
