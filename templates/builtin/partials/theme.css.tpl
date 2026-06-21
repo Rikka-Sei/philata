@@ -34,7 +34,7 @@ h2{font-size:1.4rem;margin:2.2rem 0 .8rem;padding-bottom:.3rem;border-bottom:1px
 h3{font-size:1.1rem;margin:1.4rem 0 .5rem}
 p{margin:.6rem 0}
 .lede{color:var(--muted);font-size:1.05rem;margin:0 0 1.5rem}
-.eyebrow{font-family:var(--mono);font-size:.7rem;letter-spacing:.28em;text-transform:uppercase;color:var(--accent);margin:0 0 .6rem}
+.eyebrow{font-family:var(--mono);font-size:.7rem;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);margin:0 0 .6rem}
 .meta{font-family:var(--mono);font-size:.72rem;color:var(--muted);letter-spacing:.04em}
 .grid{display:grid;gap:1.2rem;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));list-style:none;padding:0;margin:1.4rem 0}
 .card{background:var(--paper);border:1px solid var(--rule);padding:1.1rem 1.2rem}
@@ -44,8 +44,10 @@ p{margin:.6rem 0}
 .stamp-grid{display:grid;gap:1.2rem;grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));list-style:none;padding:0;margin:1.4rem 0}
 .stamp-figure{background:var(--paper);border:1px solid var(--rule);padding:.6rem;margin:0}
 .stamp-figure figcaption{margin-top:.5rem;font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+.stamp-lead{display:inline-block;margin:1.6rem 0;border:1px solid var(--rule);padding:.7rem;background:var(--paper);max-width:100%}
+.stamp-lead img{max-height:30rem;width:auto;max-width:100%}
 .tags{display:flex;flex-wrap:wrap;gap:.5rem;padding:0;margin:1.2rem 0;list-style:none}
-.tag{font-family:var(--mono);font-size:.74rem;padding:.2rem .6rem;background:var(--accent-soft);color:var(--accent);text-decoration:none;border:1px solid transparent}
+.tag{font-family:var(--mono);font-size:.74rem;padding:.2rem .55rem;background:transparent;color:var(--accent);text-decoration:none;border:1px solid var(--rule)}
 .tag:hover{border-color:var(--accent)}
 .facts{margin:1.2rem 0;border-top:1px solid var(--rule)}
 .facts div{display:flex;gap:1rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}
@@ -61,9 +63,8 @@ input[type=text],input[type=search],input[type=password],input[type=email],input
   width:100%;font-family:var(--serif);font-size:1rem;padding:.5rem .6rem;background:var(--paper);border:1px solid var(--rule);color:var(--ink)}
 textarea{min-height:7rem;resize:vertical}
 input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-button,.btn{font-family:var(--mono);font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;
-  padding:.55rem 1.1rem;background:var(--accent);color:#fff;border:1px solid var(--accent);cursor:pointer;text-decoration:none;display:inline-block}
-button:hover,.btn:hover{background:#16294a}
+button,.btn{font-family:var(--mono);font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;padding:.5rem 1.1rem;background:transparent;color:var(--accent);border:1px solid var(--accent);cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,.btn:hover{background:var(--accent);color:#fff}
 .btn-ghost{background:transparent;color:var(--accent)}
 .btn-ghost:hover{background:var(--accent-soft)}
 .checkbox{font-family:var(--serif);text-transform:none;letter-spacing:0;color:var(--ink);display:flex;gap:.5rem;align-items:center;margin:1rem 0}

@@ -1,7 +1,7 @@
 [% include "partials/header.html.tpl" %]
 <p class="eyebrow">邮票</p>
 <h1>[[ stamp.title ]]</h1>
-[% if stamp.image_path %]<figure class="stamp-figure"><img src="/media/[[ stamp.image_path ]]" alt="[[ stamp.title ]]" loading="lazy"></figure>
+[% if stamp.image_path %]<figure class="stamp-lead"><img src="/media/[[ stamp.image_path ]]" alt="[[ stamp.title ]]" loading="lazy"></figure>
 [% endif %][% if stamp.description %]<p class="lede">[[ stamp.description ]]</p>
 [% endif %][% if stamp.has_exif %]<dl class="facts">
 [% if stamp.exif_camera_make %]  <div><dt>相机</dt><dd>[[ stamp.exif_camera_make ]] [[ stamp.exif_camera_model ]]</dd></div>
