@@ -1030,8 +1030,12 @@ philatelist_render_gemini_collection_detail_with_stamps(const PhilatelistCollect
   PhilatelistTemplateValue *context = build_base_context(collection != NULL ? collection->title : "Collection",
                                                          collection != NULL ? collection->title : "Collection",
                                                          collection != NULL ? collection->description : "");
-  philatelist_template_value_object_set_take(context, "collection",
-                                             build_collection_value(collection));
+  {
+    PhilatelistTemplateValue *collection_value = build_collection_value(collection);
+    philatelist_template_value_object_set_take(collection_value, "stamp_count",
+                                               philatelist_template_value_new_int64(stamps != NULL ? (gint64) stamps->len : 0));
+    philatelist_template_value_object_set_take(context, "collection", collection_value);
+  }
   philatelist_template_value_object_set_take(context, "stamps",
                                              build_stamp_list_value(stamps));
 
