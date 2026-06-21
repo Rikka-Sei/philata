@@ -11,7 +11,7 @@
   --accent:#1f3a68;--accent-soft:#eef1f7;--rule:#ddd8cb;--danger:#8a2b2b;
   --serif:Georgia,"Times New Roman","Songti SC","Noto Serif CJK SC",serif;
   --mono:"SFMono-Regular","JetBrains Mono","DejaVu Sans Mono",ui-monospace,monospace;
-  --measure:46rem;--wide:72rem;
+  --measure:42rem;--wide:64rem;
 }
 *{box-sizing:border-box}
 html{font-size:17px}
@@ -26,14 +26,14 @@ img{max-width:100%;height:auto;display:block}
 .site-nav{display:flex;gap:1.5rem;flex-wrap:wrap;font-family:var(--mono);font-size:.7rem;letter-spacing:.18em;text-transform:uppercase}
 .site-nav a{color:var(--muted);text-decoration:none}
 .site-nav a:hover{color:var(--accent)}
-.page{max-width:var(--measure);margin:0 auto;padding:3rem 1.5rem 4.5rem}
+.page{max-width:var(--wide);margin:0 auto;padding:3rem 1.5rem 4.5rem}
 .page.wide{max-width:var(--wide)}
 h1,h2,h3{font-family:var(--serif);line-height:1.2;font-weight:700}
 h1{font-size:2.8rem;line-height:1.04;letter-spacing:-.015em;margin:0 0 .5rem}
 h2{font-size:1.4rem;margin:2.2rem 0 .8rem;padding-bottom:.3rem;border-bottom:1px solid var(--rule)}
 h3{font-size:1.1rem;margin:1.4rem 0 .5rem}
 p{margin:.6rem 0}
-.lede{color:var(--muted);font-size:1.05rem;margin:0 0 1.5rem}
+.lede{color:var(--muted);font-size:1.05rem;margin:0 0 1.5rem;max-width:var(--measure)}
 .eyebrow{font-family:var(--mono);font-size:.7rem;letter-spacing:.28em;text-transform:uppercase;color:var(--muted);margin:0 0 .6rem}
 .meta{font-family:var(--mono);font-size:.72rem;color:var(--muted);letter-spacing:.04em}
 .grid{display:grid;gap:1.2rem;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));list-style:none;padding:0;margin:1.4rem 0}
@@ -53,7 +53,7 @@ p{margin:.6rem 0}
 .facts div{display:flex;gap:1rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}
 .facts dt{font-family:var(--mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);min-width:9rem}
 .facts dd{margin:0}
-.searchbar{display:flex;gap:.5rem;margin:1.4rem 0}
+.searchbar{display:flex;gap:.5rem;margin:1.4rem 0;max-width:var(--measure)}
 .searchbar input[type=search]{flex:1}
 .stack-list{list-style:none;padding:0;margin:1.2rem 0}
 .stack-list li{padding:.7rem 0;border-bottom:1px solid var(--rule)}
