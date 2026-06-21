@@ -816,6 +816,11 @@ test_loads_limits_overrides(void)
     "  multipart_file_count = 9;\n"
     "  comment_rate_capacity = 3;\n"
     "  comment_rate_window_sec = 30;\n"
+    "  login_rate_capacity = 0;\n"
+    "  login_rate_window_sec = 15;\n"
+    "  share_rate_capacity = 0;\n"
+    "  share_rate_window_sec = 20;\n"
+    "  search_page_size = 12;\n"
     "};\n";
   gchar *path = NULL;
   PhilatelistConfig *config = NULL;
@@ -831,6 +836,11 @@ test_loads_limits_overrides(void)
   g_assert_cmpuint(config->limits.multipart_file_count, ==, 9);
   g_assert_cmpuint(config->limits.comment_rate_capacity, ==, 3);
   g_assert_cmpuint(config->limits.comment_rate_window_sec, ==, 30);
+  g_assert_cmpuint(config->limits.login_rate_capacity, ==, 0);
+  g_assert_cmpuint(config->limits.login_rate_window_sec, ==, 15);
+  g_assert_cmpuint(config->limits.share_rate_capacity, ==, 0);
+  g_assert_cmpuint(config->limits.share_rate_window_sec, ==, 20);
+  g_assert_cmpuint(config->limits.search_page_size, ==, 12);
 
   philatelist_config_free(config);
   g_assert_cmpint(g_unlink(path), ==, 0);

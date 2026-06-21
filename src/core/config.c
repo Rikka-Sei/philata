@@ -187,6 +187,31 @@ load_optional_positive_int64(config_t *parser,
 }
 
 static gboolean
+load_optional_nonnegative_int64(config_t *parser,
+                                const gchar *path,
+                                gint64 *out,
+                                GError **error)
+{
+  int value = 0;
+
+  if (!config_lookup_int(parser, path, &value)) {
+    return TRUE;
+  }
+
+  if (value < 0) {
+    g_set_error(error,
+                PHILATELIST_CONFIG_ERROR,
+                PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                "invalid value for key: %s",
+                path);
+    return FALSE;
+  }
+
+  *out = (gint64) value;
+  return TRUE;
+}
+
+static gboolean
 configure_gemini_server(config_t *parser,
                        PhilatelistConfig *config,
                        GError **error)
@@ -504,9 +529,9 @@ philatelist_config_load_file(const gchar *path,
       gint64 file_count_limit = 0;
       gint64 comment_rate_capacity = 0;
       gint64 comment_rate_window = 0;
-      gint64 login_rate_capacity = 0;
+      gint64 login_rate_capacity = -1;
       gint64 login_rate_window = 0;
-      gint64 share_rate_capacity = 0;
+      gint64 share_rate_capacity = -1;
       gint64 share_rate_window = 0;
       gint64 search_page_size = 0;
 
@@ -551,7 +576,7 @@ philatelist_config_load_file(const gchar *path,
                                        error)) {
         ok = FALSE;
       }
-      if (!load_optional_positive_int64(&parser,
+      if (!load_optional_nonnegative_int64(&parser,
                                        "limits.login_rate_capacity",
                                        &login_rate_capacity,
                                        error)) {
@@ -563,7 +588,7 @@ philatelist_config_load_file(const gchar *path,
                                        error)) {
         ok = FALSE;
       }
-      if (!load_optional_positive_int64(&parser,
+      if (!load_optional_nonnegative_int64(&parser,
                                        "limits.share_rate_capacity",
                                        &share_rate_capacity,
                                        error)) {
@@ -606,13 +631,13 @@ philatelist_config_load_file(const gchar *path,
         if (comment_rate_window > 0) {
           config->limits.comment_rate_window_sec = (guint) comment_rate_window;
         }
-        if (login_rate_capacity > 0) {
+        if (login_rate_capacity >= 0) {
           config->limits.login_rate_capacity = (guint) login_rate_capacity;
         }
         if (login_rate_window > 0) {
           config->limits.login_rate_window_sec = (guint) login_rate_window;
         }
-        if (share_rate_capacity > 0) {
+        if (share_rate_capacity >= 0) {
           config->limits.share_rate_capacity = (guint) share_rate_capacity;
         }
         if (share_rate_window > 0) {
