@@ -222,6 +222,39 @@ test_backup_transport_rejects_unsupported(void)
   g_free(work_dir);
 }
 
+/* sftp 作为 transport 被 dispatch（§9.1）：不再报 unsupported。
+ * 实际 sftp 网络传输无法在单测中验证（需远端主机/密钥），但可断言 dispatch 逻辑
+ * 识别了 sftp 类型——即失败时的错误绝非 PHILATELIST_BACKUP_ERROR_UNSUPPORTED
+ *（而是 g_spawn 或 sftp 自身的错误）。这保证 sftp 分支已接通。 */
+static void
+test_backup_transport_dispatches_sftp(void)
+{
+  gchar *work_dir = g_dir_make_tmp("philatelist-transport-sftp-XXXXXX", NULL);
+  gchar *src_dir = NULL;
+  gchar *src_file = NULL;
+  GError *error = NULL;
+
+  src_dir = g_build_filename(work_dir, "backup", NULL);
+  g_assert_cmpint(g_mkdir_with_parents(src_dir, 0755), ==, 0);
+  src_file = g_build_filename(src_dir, "database.db", NULL);
+  g_assert_true(g_file_set_contents(src_file, "backup-data", -1, NULL));
+
+  /* sftp:... 必然失败（无可达主机），但失败原因绝非 unsupported。 */
+  g_assert_false(philatelist_backup_transport(src_dir, "sftp:nonexistent.invalid:/tmp/backup", &error));
+  g_assert_nonnull(error);
+  g_assert_false(g_error_matches(error,
+                                 PHILATELIST_BACKUP_ERROR,
+                                 PHILATELIST_BACKUP_ERROR_UNSUPPORTED));
+  g_clear_error(&error);
+
+  g_remove(src_file);
+  g_rmdir(src_dir);
+  g_rmdir(work_dir);
+  g_free(src_file);
+  g_free(src_dir);
+  g_free(work_dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -235,6 +268,8 @@ main(int argc, char **argv)
                   test_backup_transport_local_copies_tree);
   g_test_add_func("/backup/transport-rejects-unsupported",
                   test_backup_transport_rejects_unsupported);
+  g_test_add_func("/backup/transport-dispatches-sftp",
+                  test_backup_transport_dispatches_sftp);
 
   return g_test_run();
 }

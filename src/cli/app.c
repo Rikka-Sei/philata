@@ -21,7 +21,7 @@ philatelist_app_new(PhilatelistConfig *config, GError **error)
                             config->log_file,
                             config->log_syslog_facility);
 
-  philatelist_orm_pool_init(config, 10);
+  philatelist_orm_pool_init(config, config->db_pool_size > 0 ? config->db_pool_size : 10);
   philatelist_thumbnail_init(NULL);
 
   if (!philatelist_migrate_apply_pending(config, &applied, error)) {

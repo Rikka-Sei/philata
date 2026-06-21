@@ -17,6 +17,7 @@ BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/admin/login.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/share_created.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/share_form.html.tpl \
+	$(top_srcdir)/templates/builtin/admin/stamp_exif_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/stamp_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/tag_form.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/footer.html.tpl \

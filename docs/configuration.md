@@ -2,6 +2,8 @@
 
 Philatelist 默认从 `/etc/philatelist/philatelist.ini` 读取配置。
 
+**文件格式**：[libconfig](https://www.hyperrealm.com/libconfig/) 语法（嵌套段 `section: { key = value; };`、字符串带引号、语句以分号结尾）。`.ini` 后缀仅为项目历史命名约定，并非传统 Windows INI（`[section]` + `key=value`）语法。解析基于 libconfig 的 `config_t` API。
+
 兼容行为：如 `.ini` 文件不存在但 `/etc/philatelist/philatelist.conf` 存在，程序会使用旧路径并输出
 `using transitional configuration path` 提示，便于逐步迁移。
 
@@ -11,6 +13,7 @@ Philatelist 默认从 `/etc/philatelist/philatelist.ini` 读取配置。
 
 - `server.http_listen`：HTTP 监听地址，例如 `127.0.0.1` 或 `::1`
 - `server.http_port`：HTTP 监听端口（1-65535）
+- `server.cookie_secure`：是否在 Set-Cookie 上附加 `Secure` 标志（布尔，默认 `false`）。HTTPS / TLS 终止部署应设为 `true`（§6 会话安全）。
 
 ## Gemini 配置（可选）
 
@@ -37,6 +40,7 @@ MariaDB 后端还需（缺一即报 `missing required config key`）：
 - `database.database`：数据库名
 - `database.user`：用户名
 - `database.password`：密码
+- `database.pool_size`：ORM 连接池大小（正整数，默认 `10`）
 
 ## 运行时路径（必填）
 
@@ -49,6 +53,13 @@ MariaDB 后端还需（缺一即报 `missing required config key`）：
 - `limits.upload_file_bytes`
 - `limits.form_field_bytes`
 - `limits.multipart_file_count`
+- `limits.comment_rate_capacity`：评论提交限流，每 IP 在窗口内允许的次数（默认 `5`）
+- `limits.comment_rate_window_sec`：评论限流时间窗口秒数（默认 `60`）
+- `limits.login_rate_capacity`：登录尝试限流，每 IP 窗口内允许次数（默认 `10`；`0` 禁用）
+- `limits.login_rate_window_sec`：登录限流时间窗口秒数（默认 `60`）
+- `limits.share_rate_capacity`：分享链接密码限流，每 token 窗口内允许次数（默认 `10`；`0` 禁用）
+- `limits.share_rate_window_sec`：分享限流时间窗口秒数（默认 `60`）
+- `limits.search_page_size`：搜索结果每页条数（默认 `24`，§4.6/§7）
 
 未设置时使用默认值（见 `philatelist/limits.h`）。
 
@@ -70,3 +81,23 @@ logging: {
   file = "/var/log/philatelist/app.log";
 };
 ```
+
+## 备份配置（可选）
+
+- `backup.enabled`：是否在管理界面启用备份功能（§9.1），bool，默认 `false`。
+
+开启后，管理界面 `/admin/backup` 暴露备份入口（受管理员认证 + CSRF 保护），可在
+`storage_root_dir` 的同级 `backups` 目录下生成数据库与媒体文件的完整备份。该开关
+仅控制 Web 管理入口；CLI `philatelist-backup` 命令不受此开关影响。
+
+示例：
+
+```
+backup: {
+  enabled = true;
+};
+```
+
+备份异地传输支持的 transport（`philatelist-backup --remote type:target`）：`local`、
+`scp`、`rsync`、`sftp`。其中 `sftp` 通过临时 batch 文件（`put -r`）经 `g_spawn`
+执行，不经 shell（防注入）。

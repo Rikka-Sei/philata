@@ -50,9 +50,16 @@ philatelist_handler_search(const PhilatelistConfig *config,
                             PhilatelistHttpResponse *response)
 {
   const gchar *query = request_query_value(request, "q");
+  const gchar *page_str = request_query_value(request, "page");
+  guint page = 1;
   PhilatelistSearchResults *results = NULL;
   GError *error = NULL;
-  if (config && query && philatelist_search_public(config, query, &results, &error) && results) {
+  if (page_str != NULL && page_str[0] != '\0') {
+    gchar *end = NULL;
+    gulong parsed = strtoul(page_str, &end, 10);
+    if (end != page_str && parsed > 0) page = (guint) parsed;
+  }
+  if (config && query && philatelist_search_public(config, query, page, 0, &results, &error) && results) {
     set_html_response(response, 200, philatelist_render_search_results(results));
     philatelist_search_results_free(results);
   } else if (!query || !query[0]) {

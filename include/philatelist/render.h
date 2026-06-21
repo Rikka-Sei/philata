@@ -58,6 +58,8 @@ gchar *philatelist_render_admin_stamp_form(const PhilatelistCollection *collecti
                                            const gchar *description,
                                            const gchar *image_path,
                                            const gchar *csrf_token);
+gchar *philatelist_render_admin_stamp_exif_form(const PhilatelistStamp *stamp,
+                                                const gchar *csrf_token);
 gchar *philatelist_render_admin_tag_form(const PhilatelistStamp *stamp,
                                          const gchar *error_message,
                                          const gchar *category,
@@ -89,7 +91,11 @@ gchar *philatelist_render_gemini_tag_detail(const PhilatelistTag *tag,
                                             const GPtrArray *stamps);
 gchar *philatelist_render_gemini_search_results(const PhilatelistSearchResults *results);
 gchar *philatelist_render_gemini_stamp_listing(void);
-
+gchar *philatelist_render_admin_backup(gboolean backup_enabled,
+                                       const gchar *backup_dir,
+                                       const gchar *message,
+                                       gboolean success,
+                                       const gchar *csrf_token);
 gchar *philatelist_render_error_page(guint status_code, const gchar *title, const gchar *message);
 
 G_END_DECLS

@@ -162,6 +162,46 @@ test_admin_share_form_has_validity_input(void)
 }
 
 static void
+test_admin_stamp_exif_form_prefills_values_and_targets_exif_endpoint(void)
+{
+  PhilatelistStamp stamp = {
+    .id = 42,
+    .collection_id = 1,
+    .title = (gchar *) "Red Revenue",
+    .description = (gchar *) "",
+    .image_path = (gchar *) "",
+    .exif_taken_at = (gchar *) "2024:06:01 10:30:00",
+    .exif_camera_make = (gchar *) "Canon",
+    .exif_camera_model = (gchar *) "EOS R5",
+    .exif_gps_latitude = (gchar *) "31/1, 14/1, 0/1",
+    .exif_gps_longitude = (gchar *) "121/1, 28/1, 0/1"
+  };
+  gchar *html = philatelist_render_admin_stamp_exif_form(&stamp, "csrf-token-xyz");
+
+  /* 表单提交到 POST /admin/stamps/<id>/exif，含 CSRF 隐藏字段。 */
+  g_assert_nonnull(g_strstr_len(html, -1, "action=\"/admin/stamps/42/exif\""));
+  g_assert_nonnull(g_strstr_len(html, -1, "method=\"post\""));
+  g_assert_nonnull(g_strstr_len(html, -1, "name=\"csrf_token\""));
+  g_assert_nonnull(g_strstr_len(html, -1, "csrf-token-xyz"));
+  /* 预填当前 EXIF 值（含仅管理员可见的 GPS）。 */
+  g_assert_nonnull(g_strstr_len(html, -1, "2024:06:01 10:30:00"));
+  g_assert_nonnull(g_strstr_len(html, -1, "Canon"));
+  g_assert_nonnull(g_strstr_len(html, -1, "EOS R5"));
+  g_assert_nonnull(g_strstr_len(html, -1, "31/1, 14/1, 0/1"));
+  g_assert_nonnull(g_strstr_len(html, -1, "121/1, 28/1, 0/1"));
+  /* 字段 name 与 POST handler（http.c /admin/stamps/<id>/exif）读取的键一致。 */
+  g_assert_nonnull(g_strstr_len(html, -1, "name=\"exif_taken_at\""));
+  g_assert_nonnull(g_strstr_len(html, -1, "name=\"exif_camera_make\""));
+  g_assert_nonnull(g_strstr_len(html, -1, "name=\"exif_camera_model\""));
+  g_assert_nonnull(g_strstr_len(html, -1, "name=\"exif_gps_latitude\""));
+  g_assert_nonnull(g_strstr_len(html, -1, "name=\"exif_gps_longitude\""));
+  /* GPS 字段标注"仅管理员可见"。 */
+  g_assert_nonnull(g_strstr_len(html, -1, "仅管理员可见"));
+
+  g_free(html);
+}
+
+static void
 test_homepage_contains_search_form(void)
 {
   gchar *html = philatelist_render_public_homepage();
@@ -361,6 +401,8 @@ main(int argc, char **argv)
                   test_homepage_localizes_nav);
   g_test_add_func("/render/admin-share-form/has-validity-input",
                   test_admin_share_form_has_validity_input);
+  g_test_add_func("/render/admin-stamp-exif-form/prefills-values-and-targets-exif-endpoint",
+                  test_admin_stamp_exif_form_prefills_values_and_targets_exif_endpoint);
 
   return g_test_run();
 }

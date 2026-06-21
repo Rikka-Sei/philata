@@ -32,6 +32,7 @@ typedef struct {
   guint gemini_port;
   gboolean gemini_enabled;
   gchar *tls_cert_file;
+  gboolean cookie_secure;  /* Set-Cookie 是否带 Secure 标志；HTTPS/TLS 部署应开启（§6） */
   gchar *tls_key_file;
   PhilatelistDbBackend db_backend;
   gchar *sqlite_path;
@@ -40,8 +41,9 @@ typedef struct {
   gchar *mariadb_database;
   gchar *mariadb_user;
   gchar *mariadb_password;
-  gchar *migration_dir;
+  guint db_pool_size;
   gchar *storage_root_dir;
+  gchar *migration_dir;
   gchar *locale_dir;
   GArray *http_thumbnail_formats;
   GArray *gemini_thumbnail_formats;
@@ -59,6 +61,7 @@ typedef struct {
   gboolean log_to_syslog;
   gchar *log_file;
   gchar *log_syslog_facility;
+  gboolean backup_enabled;  /* 是否在管理界面启用备份功能（§9.1）；默认 FALSE，需显式开启 */
 } PhilatelistConfig;
 
 GQuark philatelist_config_error_quark(void);

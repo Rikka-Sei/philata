@@ -2,6 +2,7 @@
 #include "philatelist/i18n.h"
 #include "philatelist/render.h"
 #include "philatelist/template.h"
+#include "template_value_internal.h"
 #include "tmpl_engine.h"
 #include "tmpl_value.h"
 
@@ -460,11 +461,77 @@ render_template_with_fallback(const gchar *template_name,
   return g_strdup(fallback_output);
 }
 
-static GHashTable *
-tmpl_context_from_legacy(PhilatelistTemplateValue *v)
+static TmplValue *
+tmpl_value_from_legacy_value(const PhilatelistTemplateValue *legacy)
 {
-  (void)v;
-  return NULL;
+  TmplValue *mapped = NULL;
+
+  if (legacy == NULL) {
+    return tmpl_value_new_null();
+  }
+
+  switch (legacy->type) {
+    case PHILATELIST_TEMPLATE_VALUE_STRING:
+    case PHILATELIST_TEMPLATE_VALUE_SAFE_STRING:
+      return tmpl_value_new_str(legacy->data.string_value != NULL ? legacy->data.string_value : "");
+    case PHILATELIST_TEMPLATE_VALUE_BOOL:
+      return tmpl_value_new_bool(legacy->data.bool_value);
+    case PHILATELIST_TEMPLATE_VALUE_INT64:
+      return tmpl_value_new_int(legacy->data.int64_value);
+    case PHILATELIST_TEMPLATE_VALUE_LIST:
+      mapped = tmpl_value_new_list();
+      for (guint i = 0; legacy->data.list_value != NULL && i < legacy->data.list_value->len; i++) {
+        PhilatelistTemplateValue *child = g_ptr_array_index(legacy->data.list_value, i);
+        tmpl_value_list_append(mapped, tmpl_value_from_legacy_value(child));
+      }
+      return mapped;
+    case PHILATELIST_TEMPLATE_VALUE_OBJECT: {
+      GHashTableIter iter;
+      gpointer key = NULL;
+      gpointer value = NULL;
+
+      mapped = tmpl_value_new_map();
+      if (legacy->data.object_value != NULL) {
+        g_hash_table_iter_init(&iter, legacy->data.object_value);
+        while (g_hash_table_iter_next(&iter, &key, &value)) {
+          tmpl_value_map_set(mapped,
+                             (const gchar *) key,
+                             tmpl_value_from_legacy_value((PhilatelistTemplateValue *) value));
+        }
+      }
+      return mapped;
+    }
+    default:
+      return tmpl_value_new_null();
+  }
+}
+
+static GHashTable *
+tmpl_context_from_legacy(PhilatelistTemplateValue *legacy)
+{
+  GHashTable *ctx = g_hash_table_new_full(g_str_hash,
+                                          g_str_equal,
+                                          g_free,
+                                          (GDestroyNotify) tmpl_value_free);
+
+  if (legacy == NULL || legacy->type != PHILATELIST_TEMPLATE_VALUE_OBJECT ||
+      legacy->data.object_value == NULL) {
+    return ctx;
+  }
+
+  {
+    GHashTableIter iter;
+    gpointer key = NULL;
+    gpointer value = NULL;
+
+    g_hash_table_iter_init(&iter, legacy->data.object_value);
+    while (g_hash_table_iter_next(&iter, &key, &value)) {
+      g_hash_table_insert(ctx,
+                          g_strdup((const gchar *) key),
+                          tmpl_value_from_legacy_value((PhilatelistTemplateValue *) value));
+    }
+  }
+  return ctx;
 }
 
 gboolean
@@ -876,6 +943,49 @@ philatelist_render_admin_stamp_form(const PhilatelistCollection *collection,
 }
 
 gchar *
+philatelist_render_admin_stamp_exif_form(const PhilatelistStamp *stamp,
+                                         const gchar *csrf_token)
+{
+  PhilatelistTemplateValue *context = build_base_context("Edit EXIF",
+                                                         "编辑 EXIF",
+                                                         "编辑邮票的 EXIF 元数据。");
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+  PhilatelistTemplateValue *form = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(page, "title",
+                                             philatelist_template_value_new_string("Edit EXIF"));
+  philatelist_template_value_object_set_take(page, "heading",
+                                             philatelist_template_value_new_string("编辑 EXIF"));
+  philatelist_template_value_object_set_take(page, "summary",
+                                             philatelist_template_value_new_string("编辑邮票的 EXIF 元数据。"));
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  /* GPS 经纬度默认不进公开 stamp value（build_stamp_value 故意排除，§4.5），此处单独注入
+   * page.form 供管理员表单预填——该表单仅经管理员会话可达，故 GPS 可见。其余 EXIF 字段
+   * 一并走 page.form 以回填当前值。 */
+  philatelist_template_value_object_set_take(form, "exif_taken_at",
+                                             philatelist_template_value_new_string(stamp != NULL && stamp->exif_taken_at != NULL ? stamp->exif_taken_at : ""));
+  philatelist_template_value_object_set_take(form, "exif_camera_make",
+                                             philatelist_template_value_new_string(stamp != NULL && stamp->exif_camera_make != NULL ? stamp->exif_camera_make : ""));
+  philatelist_template_value_object_set_take(form, "exif_camera_model",
+                                             philatelist_template_value_new_string(stamp != NULL && stamp->exif_camera_model != NULL ? stamp->exif_camera_model : ""));
+  philatelist_template_value_object_set_take(form, "exif_gps_latitude",
+                                             philatelist_template_value_new_string(stamp != NULL && stamp->exif_gps_latitude != NULL ? stamp->exif_gps_latitude : ""));
+  philatelist_template_value_object_set_take(form, "exif_gps_longitude",
+                                             philatelist_template_value_new_string(stamp != NULL && stamp->exif_gps_longitude != NULL ? stamp->exif_gps_longitude : ""));
+  philatelist_template_value_object_set_take(page, "form", form);
+  philatelist_template_value_object_set_take(context, "page", page);
+  philatelist_template_value_object_set_take(context, "stamp",
+                                             build_stamp_value(stamp));
+
+  return render_template_with_fallback("admin/stamp_exif_form.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><form method=\"post\"></form></body></html>");
+}
+
+gchar *
 philatelist_render_admin_tag_form(const PhilatelistStamp *stamp,
                                   const gchar *error_message,
                                   const gchar *category,
@@ -1165,11 +1275,46 @@ philatelist_render_search_results(const PhilatelistSearchResults *results)
   philatelist_template_value_object_set_take(context, "stamps",
                                              build_stamp_list_value(results != NULL ? results->stamps : NULL));
 
-  return render_template_with_fallback("public/search.html.tpl",
-                                       context,
-                                       NULL,
-                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
-                                       "<!DOCTYPE html><html><body><h1>Search</h1></body></html>");
+  /* 分页导航（§4.6/§7）：fallback HTML 内联输出上一页/下一页链接。 */
+  {
+    guint page = results != NULL ? results->page : 1;
+    guint total_pages = results != NULL ? results->total_pages : 0;
+    const gchar *q = results != NULL && results->query != NULL ? results->query : "";
+    GString *nav = g_string_new("<nav class=\"pagination\" style=\"margin:1em 0\">");
+
+    if (total_pages > 1) {
+      if (page > 1) {
+        g_string_append_printf(nav, "<a href=\"/search?q=%s&amp;page=%u\">上一页</a> ", q, page - 1);
+      }
+      g_string_append_printf(nav, "<span>第 %u / %u 页（共 %u 条）</span>",
+                             page, total_pages, results != NULL ? results->total : 0);
+      if (page < total_pages) {
+        g_string_append_printf(nav, " <a href=\"/search?q=%s&amp;page=%u\">下一页</a>", q, page + 1);
+      }
+    }
+    g_string_append(nav, "</nav>");
+
+    {
+      gchar *fallback = g_strdup_printf("<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+                                        "<title>搜索：%s</title></head><body>"
+                                        "<h1>搜索结果：%s</h1>"
+                                        "<p>共 %u 条，第 %u/%u 页。</p>"
+                                        "%s"
+                                        "</body></html>",
+                                        q, q,
+                                        results != NULL ? results->total : 0,
+                                        page, total_pages,
+                                        nav->str);
+      gchar *rendered = render_template_with_fallback("public/search.html.tpl",
+                                                       context,
+                                                       NULL,
+                                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                                       fallback);
+      g_string_free(nav, TRUE);
+      g_free(fallback);
+      return rendered;
+    }
+  }
 }
 
 gchar *
@@ -1224,4 +1369,48 @@ philatelist_render_error_page(guint status_code, const gchar *title, const gchar
     if (error) g_clear_error(&error);
   }
   return g_strdup_printf("<html><body><h1>%s</h1></body></html>", title);
+}
+
+/* 管理界面备份页（§9.1）：显示 backup.enabled 开关状态与备份目录，
+ * 并在启用时提供「立即备份」表单（POST /admin/backup，带 CSRF token）。
+ * message/success 用于回显上一次备份操作的结果（NULL 表示无回显）。 */
+gchar *
+philatelist_render_admin_backup(gboolean backup_enabled,
+                                const gchar *backup_dir,
+                                const gchar *message,
+                                gboolean success,
+                                const gchar *csrf_token)
+{
+  PhilatelistTemplateValue *context = build_base_context("Backup",
+                                                         "备份",
+                                                         "管理数据备份。");
+  PhilatelistTemplateValue *page = philatelist_template_value_new_object();
+  PhilatelistTemplateValue *form = philatelist_template_value_new_object();
+
+  philatelist_template_value_object_set_take(page, "title",
+                                             philatelist_template_value_new_string("Backup"));
+  philatelist_template_value_object_set_take(page, "heading",
+                                             philatelist_template_value_new_string("备份"));
+  philatelist_template_value_object_set_take(page, "summary",
+                                             philatelist_template_value_new_string("管理数据备份。"));
+  philatelist_template_value_object_set_take(page, "backup_enabled",
+                                             philatelist_template_value_new_bool(backup_enabled));
+  philatelist_template_value_object_set_take(page, "backup_dir",
+                                             philatelist_template_value_new_string(backup_dir != NULL ? backup_dir : ""));
+  philatelist_template_value_object_set_take(page, "message",
+                                             philatelist_template_value_new_string(message != NULL ? message : ""));
+  philatelist_template_value_object_set_take(page, "success",
+                                             philatelist_template_value_new_bool(success));
+  philatelist_template_value_object_set_take(page, "csrf_token",
+                                             philatelist_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  philatelist_template_value_object_set_take(form, "action",
+                                             philatelist_template_value_new_string("/admin/backup"));
+  philatelist_template_value_object_set_take(page, "form", form);
+  philatelist_template_value_object_set_take(context, "page", page);
+
+  return render_template_with_fallback("admin/backup.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATELIST_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>备份</h1></body></html>");
 }

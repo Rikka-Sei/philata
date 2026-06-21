@@ -31,7 +31,7 @@ main(int argc, char **argv)
   GOptionContext *options = NULL;
   GOptionEntry entries[] = {
     { "config", 'c', 0, G_OPTION_ARG_FILENAME, &config_path, "Path to config file", "FILE" },
-    { "remote", 'r', 0, G_OPTION_ARG_STRING, &remote_spec, "异地传输目标 type:target（local/scp/rsync），仅用于 backup", "SPEC" },
+    { "remote", 'r', 0, G_OPTION_ARG_STRING, &remote_spec, "异地传输目标 type:target（local/scp/rsync/sftp），仅用于 backup", "SPEC" },
     { NULL }
   };
   gint exit_code = 0;

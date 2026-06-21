@@ -3,9 +3,11 @@
 #include <string.h>
 #include "log.h"
 #include "philatelist/auth.h"
+#include "philatelist/backup.h"
 #include "philatelist/collection.h"
 #include "philatelist/comment.h"
 #include "philatelist/input.h"
+#include "philatelist/rate_limit.h"
 #include "philatelist/render.h"
 #include "philatelist/session.h"
 #include "philatelist/share.h"
@@ -13,6 +15,48 @@
 #include "philatelist/storage.h"
 #include "philatelist/tag.h"
 #include <string.h>
+/* 登录暴力破解限流（§6）：按客户端 IP 令牌桶。懒初始化，进程内共享。
+ * limits.login_rate_capacity<=0 时禁用（返回 NULL），便于测试与按需关闭。 */
+static PhilatelistRateLimiter *
+login_rate_limiter(const PhilatelistConfig *config)
+{
+  static gsize once = 0;
+  static PhilatelistRateLimiter *limiter = NULL;
+
+  if (g_once_init_enter(&once)) {
+    guint capacity = (config != NULL) ? config->limits.login_rate_capacity : 0;
+    guint window_sec = (config != NULL && config->limits.login_rate_window_sec > 0)
+                           ? config->limits.login_rate_window_sec
+                           : 60;
+    limiter = capacity > 0
+                  ? philatelist_rate_limiter_new(capacity,
+                                                 (gint64) window_sec * G_GINT64_CONSTANT(1000000))
+                  : NULL;
+    g_once_init_leave(&once, 1);
+  }
+  return limiter;
+}
+/* 分享链接密码暴力破解限流（§6）：按分享 token 令牌桶。懒初始化。
+ * limits.share_rate_capacity<=0 时禁用（返回 NULL）。 */
+static PhilatelistRateLimiter *
+share_rate_limiter(const PhilatelistConfig *config)
+{
+  static gsize once = 0;
+  static PhilatelistRateLimiter *limiter = NULL;
+
+  if (g_once_init_enter(&once)) {
+    guint capacity = (config != NULL) ? config->limits.share_rate_capacity : 0;
+    guint window_sec = (config != NULL && config->limits.share_rate_window_sec > 0)
+                           ? config->limits.share_rate_window_sec
+                           : 60;
+    limiter = capacity > 0
+                  ? philatelist_rate_limiter_new(capacity,
+                                                 (gint64) window_sec * G_GINT64_CONSTANT(1000000))
+                  : NULL;
+    g_once_init_leave(&once, 1);
+  }
+  return limiter;
+}
 
 void philatelist_handler_admin_login_get(const PhilatelistConfig *c, PhilatelistHttpResponse *r)
 { (void)c; set_html_response(r, 200, philatelist_render_admin_login()); }
@@ -149,6 +193,17 @@ void philatelist_handler_admin_login_post(const PhilatelistConfig *config, const
   gchar *u = request_form_value(req, "username");
   gchar *p = request_form_value(req, "password");
   if (!u || !p) { g_free(u); g_free(p); set_html_response(r,400,philatelist_render_admin_login()); return; }
+  /* 登录暴力破解限流（§6）：认证前按客户端 IP 令牌桶拦截。超限返回 429。
+   * limiter 为 NULL（capacity<=0）时不禁用，直接放行。 */
+  { PhilatelistRateLimiter *limiter = login_rate_limiter(config);
+    if (limiter != NULL && !philatelist_rate_limiter_allow(limiter,
+                                      req->client_ip != NULL ? req->client_ip : "unknown",
+                                      g_get_monotonic_time())) {
+      g_free(u); g_free(p);
+      set_html_response(r,429,philatelist_render_error_page(429, "请求过多", "登录尝试过于频繁，请稍后再试"));
+      return;
+    }
+  }
   gboolean auth = FALSE; gchar *tok = NULL; GError *error = NULL;
   if (!philatelist_auth_authenticate_admin(config,u,p,&auth,&error) || !auth ||
       !philatelist_session_create_for_admin(config,u,&tok,&error)) {
@@ -156,7 +211,8 @@ void philatelist_handler_admin_login_post(const PhilatelistConfig *config, const
     set_html_response(r,401,philatelist_render_admin_login()); return;
   }
   set_redirect_response(r,303,"/admin");
-  set_response_header(r,"Set-Cookie",g_strdup_printf("philatelist_session=%s; HttpOnly; Path=/; SameSite=Lax",tok));
+  { gchar *cookie = build_session_cookie_value(config, tok, FALSE);
+    set_response_header(r,"Set-Cookie",cookie); }
   g_free(u); g_free(p); g_free(tok);
 }
 
@@ -167,6 +223,17 @@ void philatelist_handler_share_post(const PhilatelistConfig *config, const Phila
   gchar *pw = request_form_value(req, "password");
   gboolean auth = FALSE; gint64 cid = 0; GError *error = NULL;
   PhilatelistCollection *col = NULL; GPtrArray *stamps = NULL;
+  /* 分享链接密码暴力破解限流（§6）：按 token 令牌桶拦截。超限返回 429。
+   * limiter 为 NULL（capacity<=0）时不禁用，直接放行。 */
+  if (config && tok[0]) {
+    PhilatelistRateLimiter *limiter = share_rate_limiter(config);
+    if (limiter != NULL && !philatelist_rate_limiter_allow(limiter, tok,
+                                      g_get_monotonic_time())) {
+      g_free(pw);
+      set_html_response(r,429,philatelist_render_error_page(429, "请求过多", "尝试过于频繁，请稍后再试"));
+      return;
+    }
+  }
   if (config && tok[0] && pw &&
       philatelist_share_authenticate_collection_link(config,tok,pw,&auth,&cid,&error) && cid && auth &&
       philatelist_collection_get_by_id(config,cid,&col,&error) && col) {
@@ -224,7 +291,7 @@ void philatelist_handler_admin_delete_post(const PhilatelistConfig *c, const Phi
 
 void philatelist_handler_admin_logout_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *csrf)
 { (void)q;GError*E=NULL;if(!philatelist_session_revoke(c,csrf,&E)){g_clear_error(&E);set_html_response(r,500,philatelist_render_error_page(500, "服务器错误", "服务器内部错误"));return;}
-  set_redirect_response(r,303,"/admin/login");set_response_header(r,"Set-Cookie","philatelist_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0");}
+  set_redirect_response(r,303,"/admin/login");set_response_header(r,"Set-Cookie",build_session_cookie_value(c,NULL,TRUE));}
 
 void philatelist_handler_admin_stamp_create_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *csrf)
 { gchar*sl=request_form_value(q,"collection_slug"),*ti=request_form_value(q,"title"),*de=request_form_value(q,"description"),*ip=NULL;PhilatelistCollection*col=NULL;
@@ -245,3 +312,82 @@ void philatelist_handler_admin_tag_create_post(const PhilatelistConfig *c, const
   if(philatelist_tag_attach_to_stamp(c,(gint64)sid,cat,val,NULL,&E))set_redirect_response(r,303,g_strdup_printf("/admin/stamps/%s/tags/new",id_text));
   else{const gchar*m=E?E->message:"invalid";set_html_response(r,400,philatelist_render_admin_tag_form(st,m,cat,val,csrf));g_clear_error(&E);}
   philatelist_stamp_free(st);g_free(cat);g_free(val);}
+
+/* 推导默认备份目录：storage_root_dir 的同级 backups 目录（§9.1）。
+ * 例如 storage_root_dir=/var/lib/philatelist/storage → /var/lib/philatelist/backups。
+ * storage_root_dir 未配置时回退到相对路径 "backups"。 */
+static gchar *
+admin_backup_dir(const PhilatelistConfig *config)
+{
+  if (config != NULL && config->storage_root_dir != NULL && config->storage_root_dir[0] != '\0') {
+    gchar *parent = g_path_get_dirname(config->storage_root_dir);
+    gchar *dir = g_build_filename(parent, "backups", NULL);
+    g_free(parent);
+    return dir;
+  }
+  return g_strdup("backups");
+}
+
+/* /admin/backup GET（§9.1）：受 backup.enabled 开关 + 管理员认证保护。
+ * 开关关闭时返回 403 提示；开启时渲染备份页（显示目录 + 立即备份按钮）。 */
+void philatelist_handler_admin_backup_get(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r)
+{
+  gchar *csrf = NULL;
+  gchar *backup_dir = NULL;
+
+  (void)q;
+  if (c == NULL || !c->backup_enabled) {
+    set_html_response(r, 403, philatelist_render_error_page(403, "备份未启用",
+                     "备份功能未启用。请在配置中设置 backup.enabled = true 后重启服务。"));
+    return;
+  }
+  csrf = g_strdup(request_cookie_value(q, "philatelist_session"));
+  /* csrf_token 取自会话 cookie 的后半段（见 session 模块）；render 仅用于表单隐藏字段。 */
+  {
+    gchar *session_token = NULL;
+    gchar *csrf_token = NULL;
+    GError *E = NULL;
+    if (csrf != NULL &&
+        philatelist_session_split_cookie_value(csrf, &session_token, &csrf_token, &E)) {
+      g_free(csrf);
+      g_free(session_token); /* GET 页面仅需 csrf_token，session_token 丢弃 */
+      csrf = csrf_token;
+    } else {
+      g_clear_error(&E);
+      g_free(session_token);
+      g_free(csrf_token);
+      g_free(csrf);
+      csrf = NULL;
+    }
+  }
+  backup_dir = admin_backup_dir(c);
+  set_html_response(r, 200, philatelist_render_admin_backup(TRUE, backup_dir, NULL, FALSE, csrf));
+  g_free(csrf);
+  g_free(backup_dir);
+}
+
+/* /admin/backup POST（§9.1）：受 backup.enabled 开关 + 管理员认证 + CSRF 校验保护。
+ * 调用 philatelist_backup_create 写入默认备份目录，回显成功/失败。CSRF 由路由层校验。 */
+void philatelist_handler_admin_backup_post(const PhilatelistConfig *c, const PhilatelistHttpRequest *q, PhilatelistHttpResponse *r, const gchar *csrf)
+{
+  gchar *backup_dir = NULL;
+  GError *E = NULL;
+
+  if (c == NULL || !c->backup_enabled) {
+    set_html_response(r, 403, philatelist_render_error_page(403, "备份未启用",
+                     "备份功能未启用。请在配置中设置 backup.enabled = true 后重启服务。"));
+    return;
+  }
+  (void)q;
+  backup_dir = admin_backup_dir(c);
+  if (philatelist_backup_create(c, backup_dir, &E)) {
+    gchar *msg = g_strdup_printf("备份已写入 %s", backup_dir);
+    set_html_response(r, 200, philatelist_render_admin_backup(TRUE, backup_dir, msg, TRUE, csrf));
+    g_free(msg);
+  } else {
+    const gchar *emsg = E != NULL ? E->message : "备份失败";
+    set_html_response(r, 500, philatelist_render_admin_backup(TRUE, backup_dir, emsg, FALSE, csrf));
+    g_clear_error(&E);
+  }
+  g_free(backup_dir);
+}

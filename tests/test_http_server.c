@@ -160,7 +160,20 @@ init_request(PhilatelistHttpRequest *request,
   request->file_fields = g_hash_table_new_full(g_str_hash,
                                                g_str_equal,
                                                g_free,
-                                               (GDestroyNotify) philatelist_http_upload_free);
+                                               (GDestroyNotify) g_ptr_array_unref);
+}
+
+/* 向 file_fields 追加一个上传文件（每个字段名对应一个 upload 列表，支持多文件）。 */
+static void
+request_add_file(PhilatelistHttpRequest *request, const gchar *key, PhilatelistHttpUpload *upload)
+{
+  GPtrArray *uploads = g_hash_table_lookup(request->file_fields, key);
+
+  if (uploads == NULL) {
+    uploads = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_http_upload_free);
+    g_hash_table_insert(request->file_fields, g_strdup(key), uploads);
+  }
+  g_ptr_array_add(uploads, upload);
 }
 
 static void
@@ -985,12 +998,11 @@ test_admin_can_create_collection_and_stamp_and_public_pages_show_them(void)
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("collection_slug"), g_strdup("china-1897"));
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("title"), g_strdup("Red Revenue"));
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("description"), g_strdup("Classic overprint issue"));
-  g_hash_table_insert(create_stamp_request.file_fields,
-                      g_strdup("image"),
-                      philatelist_http_upload_new("red-revenue.jpg",
-                                                  "image/jpeg",
-                                                  (const guint8 *) "\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x02\x00\x00\x01",
-                                                  16));
+  request_add_file(&create_stamp_request, "image",
+                   philatelist_http_upload_new("red-revenue.jpg",
+                                               "image/jpeg",
+                                               (const guint8 *) "\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x02\x00\x00\x01",
+                                               16));
   g_assert_true(philatelist_http_dispatch_request(&config, &create_stamp_request, &create_stamp_response));
   g_assert_cmpuint(create_stamp_response.status_code, ==, 303);
   g_assert_cmpstr(g_hash_table_lookup(create_stamp_response.headers, "Location"), ==, "/collections/china-1897");
@@ -1649,8 +1661,8 @@ test_admin_stamp_upload_extracts_exif(void)
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("csrf_token"), g_strdup(csrf_token));
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("collection_slug"), g_strdup("china-1897"));
   g_hash_table_insert(create_stamp_request.form_fields, g_strdup("title"), g_strdup("Red Revenue"));
-  g_hash_table_insert(create_stamp_request.file_fields, g_strdup("image"),
-                      philatelist_http_upload_new("photo.jpg", "image/jpeg", jpeg->data, jpeg->len));
+  request_add_file(&create_stamp_request, "image",
+                   philatelist_http_upload_new("photo.jpg", "image/jpeg", jpeg->data, jpeg->len));
   g_assert_true(philatelist_http_dispatch_request(&config, &create_stamp_request, &create_stamp_response));
   g_assert_cmpuint(create_stamp_response.status_code, ==, 303);
 
@@ -2147,6 +2159,231 @@ test_admin_can_edit_stamp_exif(void)
   g_free(migration_dir);
 }
 
+static void
+test_admin_batch_upload_creates_multiple_stamps(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-batch.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest create_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse create_response = { 0 };
+  GPtrArray *stamps = NULL;
+  gchar *cookie_value = NULL;
+  gchar *session_token = NULL;
+  gchar *csrf_token = NULL;
+  gchar *session_cookie = NULL;
+  gint64 cid = 0;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config, "album", "Album", "", TRUE, &cid, &error));
+  g_assert_no_error(error);
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  split_session_cookie(cookie_value, &session_token, &csrf_token, &session_cookie);
+
+  /* 同名字段 image 提交两个文件 → 批量创建两个邮票（§4 多文件上传）。 */
+  init_request(&create_request, "POST", "/admin/stamps");
+  g_hash_table_insert(create_request.cookies, g_strdup("philatelist_session"), g_strdup(session_cookie));
+  g_hash_table_insert(create_request.form_fields, g_strdup("csrf_token"), g_strdup(csrf_token));
+  g_hash_table_insert(create_request.form_fields, g_strdup("collection_slug"), g_strdup("album"));
+  g_hash_table_insert(create_request.form_fields, g_strdup("title"), g_strdup("batch"));
+  request_add_file(&create_request, "image",
+                   philatelist_http_upload_new("a.jpg", "image/jpeg",
+                                               (const guint8 *) "\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01", 11));
+  request_add_file(&create_request, "image",
+                   philatelist_http_upload_new("b.jpg", "image/jpeg",
+                                               (const guint8 *) "\xff\xd8\xff\xe0\x00\x10JFIF\x00\x02", 11));
+  g_assert_true(philatelist_http_dispatch_request(&config, &create_request, &create_response));
+  g_assert_cmpuint(create_response.status_code, ==, 303);
+
+  stamps = philatelist_stamp_list_for_collection(&config, cid, &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(stamps);
+  g_assert_cmpuint(stamps->len, ==, 2);
+  g_ptr_array_unref(stamps);
+
+  clear_request(&login_request);
+  clear_request(&create_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&create_response);
+  g_free(cookie_value);
+  g_free(session_token);
+  g_free(csrf_token);
+  g_free(session_cookie);
+  clear_inline_config(&config);
+  g_remove(db_path);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+/* /admin/backup GET 在 backup.enabled 关闭时返回 403（即使已认证）（§9.1）。 */
+static void
+test_admin_backup_get_returns_403_when_disabled(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-backup-disabled.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest backup_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse backup_response = { 0 };
+  gchar *cookie_value = NULL;
+  gchar *session_token = NULL;
+  gchar *csrf_token = NULL;
+  gchar *session_cookie = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  config.backup_enabled = FALSE; /* 默认即 FALSE，显式设置以表明意图 */
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  split_session_cookie(cookie_value, &session_token, &csrf_token, &session_cookie);
+
+  /* 已认证管理员，但 backup.enabled=FALSE → 403。 */
+  init_request(&backup_request, "GET", "/admin/backup");
+  g_hash_table_insert(backup_request.cookies, g_strdup("philatelist_session"), g_strdup(session_cookie));
+  g_assert_true(philatelist_http_dispatch_request(&config, &backup_request, &backup_response));
+  g_assert_cmpuint(backup_response.status_code, ==, 403);
+
+  g_free(cookie_value);
+  g_free(session_token);
+  g_free(csrf_token);
+  g_free(session_cookie);
+  clear_request(&login_request);
+  clear_request(&backup_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&backup_response);
+  clear_inline_config(&config);
+  g_remove(db_path);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+/* /admin/backup GET 在 backup.enabled 开启且已认证时返回 200（§9.1）。 */
+static void
+test_admin_backup_get_returns_200_when_enabled_and_authenticated(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-backup-enabled.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest backup_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse backup_response = { 0 };
+  gchar *cookie_value = NULL;
+  gchar *session_token = NULL;
+  gchar *csrf_token = NULL;
+  gchar *session_cookie = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  config.backup_enabled = TRUE;
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  split_session_cookie(cookie_value, &session_token, &csrf_token, &session_cookie);
+
+  /* 已认证 + backup.enabled=TRUE → 200。 */
+  init_request(&backup_request, "GET", "/admin/backup");
+  g_hash_table_insert(backup_request.cookies, g_strdup("philatelist_session"), g_strdup(session_cookie));
+  g_assert_true(philatelist_http_dispatch_request(&config, &backup_request, &backup_response));
+  g_assert_cmpuint(backup_response.status_code, ==, 200);
+
+  g_free(cookie_value);
+  g_free(session_token);
+  g_free(csrf_token);
+  g_free(session_cookie);
+  clear_request(&login_request);
+  clear_request(&backup_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&backup_response);
+  clear_inline_config(&config);
+  g_remove(db_path);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+/* /admin/backup POST 缺少 CSRF 时返回 403（§9.1）。 */
+static void
+test_admin_backup_post_rejects_missing_csrf(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-http-backup-csrf.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilatelistConfig config;
+  PhilatelistHttpRequest login_request = { 0 };
+  PhilatelistHttpRequest backup_request = { 0 };
+  PhilatelistHttpResponse login_response = { 0 };
+  PhilatelistHttpResponse backup_response = { 0 };
+  gchar *cookie_value = NULL;
+  gchar *session_token = NULL;
+  gchar *csrf_token = NULL;
+  gchar *session_cookie = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  config.backup_enabled = TRUE;
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_no_error(error);
+
+  init_request(&login_request, "POST", "/admin/login");
+  g_hash_table_insert(login_request.form_fields, g_strdup("username"), g_strdup("admin"));
+  g_hash_table_insert(login_request.form_fields, g_strdup("password"), g_strdup("password123"));
+  g_assert_true(philatelist_http_dispatch_request(&config, &login_request, &login_response));
+  cookie_value = g_strdup(g_hash_table_lookup(login_response.headers, "Set-Cookie"));
+  split_session_cookie(cookie_value, &session_token, &csrf_token, &session_cookie);
+
+  /* 已认证但 POST 不带 csrf_token → 403。 */
+  init_request(&backup_request, "POST", "/admin/backup");
+  g_hash_table_insert(backup_request.cookies, g_strdup("philatelist_session"), g_strdup(session_cookie));
+  g_assert_true(philatelist_http_dispatch_request(&config, &backup_request, &backup_response));
+  g_assert_cmpuint(backup_response.status_code, ==, 403);
+
+  g_free(cookie_value);
+  g_free(session_token);
+  g_free(csrf_token);
+  g_free(session_cookie);
+  clear_request(&login_request);
+  clear_request(&backup_request);
+  philatelist_http_response_clear(&login_response);
+  philatelist_http_response_clear(&backup_response);
+  clear_inline_config(&config);
+  g_remove(db_path);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -2209,10 +2446,17 @@ main(int argc, char **argv)
                   test_media_path_traversal_is_blocked);
   g_test_add_func("/http/dispatch/admin-can-edit-stamp-exif",
                   test_admin_can_edit_stamp_exif);
+  g_test_add_func("/http/dispatch/admin-batch-upload-creates-multiple-stamps",
+                  test_admin_batch_upload_creates_multiple_stamps);
   g_test_add_func("/http/server/serves-homepage-with-security-headers-over-real-http",
                   test_real_server_serves_homepage_with_security_headers);
   g_test_add_func("/http/server/handles-form-post-login-over-real-http",
                   test_real_server_handles_form_post_login);
-
+  g_test_add_func("/http/dispatch/admin-backup-get-returns-403-when-disabled",
+                  test_admin_backup_get_returns_403_when_disabled);
+  g_test_add_func("/http/dispatch/admin-backup-get-returns-200-when-enabled-and-authenticated",
+                  test_admin_backup_get_returns_200_when_enabled_and_authenticated);
+  g_test_add_func("/http/dispatch/admin-backup-post-rejects-missing-csrf",
+                  test_admin_backup_post_rejects_missing_csrf);
   return g_test_run();
 }

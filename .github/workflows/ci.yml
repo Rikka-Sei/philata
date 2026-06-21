@@ -1,0 +1,61 @@
+# CI：编译 + 测试（含 MariaDB 集成测试）
+# 项目为 C17 + Autotools；configure/Makefile.in 未纳入版本管理，
+# 因此每次运行都要 autoreconf 重新生成。
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+# 取消同一 PR 上被新提交取代的旧运行，省额度。
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: ubuntu-22.04
+
+    # 与 flake.nix devShell 的 shellHook 对齐，保证 locale 敏感的测试确定性。
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: 安装编译与运行依赖
+        # 依赖清单与 configure.ac 的 PKG_CHECK_MODULES 对齐：
+        #   - Autotools 工具链：configure/Makefile.in 未纳入版本管理，每次需 autoreconf。
+        #   - 编译库：glib-2.0 / libgda-5.0 / libmicrohttpd / libsodium / libconfig / sqlite3
+        #     均在 configure.ac 中声明；libgda-5.0-dev 会拉入其 MySQL provider。
+        #   - MagickWand：configure.ac 中 PKG_CHECK_MODULES([MAGICKWAND], ...)。
+        #   - glib-networking：提供 GIO 的 GnuTLS TLS 后端模块；缺少它时 Gemini
+        #     （src/server/gemini.c）相关 TLS 测试会被跳过（见 flake.nix 说明）。
+        #   - mariadb-server：tests/run_mariadb_integration.sh 自举一个一次性 mariadbd
+        #     实例，需 mariadbd / mariadb / mariadb-install-db 三个二进制（脚本在缺二进制
+        #     时以 exit 77 自动跳过，故需安装以获得真实覆盖）。
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake libtool pkg-config \
+            libglib2.0-dev libgda-5.0-dev libmicrohttpd-dev libsodium-dev \
+            libconfig-dev libsqlite3-dev \
+            libmagickcore-dev libmagickwand-dev \
+            glib-networking \
+            mariadb-server
+
+      - name: autoreconf
+        run: autoreconf -fvi
+
+      - name: configure
+        run: ./configure
+
+      - name: make
+        run: make -j"$(nproc)"
+
+      - name: make check
+        run: make check

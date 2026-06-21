@@ -118,16 +118,30 @@ philatelist_search_results_free(PhilatelistSearchResults *results)
 
 gboolean
 philatelist_search_public(const PhilatelistConfig *config,
-                          const gchar *query, PhilatelistSearchResults **results, GError **error)
+                          const gchar *query,
+                          guint page,
+                          guint page_size,
+                          PhilatelistSearchResults **results, GError **error)
 {
   NormalizedSearchInput normalized;
   PhilatelistOrm *orm = NULL;
   PhilatelistSearchResults *sr = NULL;
   GPtrArray *part = NULL;
+  GPtrArray *all_stamps = NULL;
+  guint effective_page;
+  guint effective_size;
+  guint start;
+  guint end;
 
   g_return_val_if_fail(results != NULL, FALSE);
   *results = NULL;
   if (!normalize_query(query, &normalized, error)) return FALSE;
+
+  /* 未指定 page_size 时用配置默认值（§4.6/§7）。 */
+  effective_size = page_size > 0 ? page_size
+                                 : (config != NULL ? config->limits.search_page_size : 24);
+  if (effective_size == 0) effective_size = 24;
+  effective_page = page > 0 ? page : 1;
 
   orm = philatelist_orm_open(config, error);
   if (orm == NULL) { normalized_search_input_clear(&normalized); return FALSE; }
@@ -135,17 +149,41 @@ philatelist_search_public(const PhilatelistConfig *config,
   sr = g_new0(PhilatelistSearchResults, 1);
   sr->query = g_strdup(normalized.query);
   sr->collections = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_collection_free);
-  sr->stamps = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_stamp_free);
+  all_stamps = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_stamp_free);
 
+  /* collections 全量返回（通常较少）；stamps 先全量取再去重，最后按页切片。 */
   part = philatelist_search_repo_find_public_collections(orm, normalized.like_pattern, error);
   if (part != NULL) { merge_unique_collections(sr->collections, part); }
 
   part = philatelist_search_repo_find_public_stamps(orm, normalized.like_pattern, error);
-  if (part != NULL) { merge_unique_stamps(sr->stamps, part); }
+  if (part != NULL) { merge_unique_stamps(all_stamps, part); }
 
   part = philatelist_search_repo_find_public_stamps_by_tag(orm, normalized.like_pattern, error);
-  if (part != NULL) { merge_unique_stamps(sr->stamps, part); }
+  if (part != NULL) { merge_unique_stamps(all_stamps, part); }
 
+  /* 去重后的总数；分页元信息。 */
+  sr->total = all_stamps->len;
+  sr->page = effective_page;
+  sr->page_size = effective_size;
+  sr->total_pages = (effective_size > 0 && sr->total > 0)
+                        ? (sr->total + effective_size - 1) / effective_size
+                        : 0;
+
+  /* 按页切片：超出范围的页返回空 stamps 列表（不报错）。 */
+  sr->stamps = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_stamp_free);
+  start = (effective_page - 1) * effective_size;
+  if (start < sr->total) {
+    end = start + effective_size;
+    if (end > sr->total) end = sr->total;
+    for (guint i = start; i < end; i++) {
+      /* steal：所有权转移到 sr->stamps，剩余由 all_stamps 释放时回收。 */
+      g_ptr_array_add(sr->stamps, g_ptr_array_index(all_stamps, i));
+      /* 置 NULL 避免 all_stamps 释放时 double-free。 */
+      g_ptr_array_index(all_stamps, i) = NULL;
+    }
+  }
+
+  g_ptr_array_unref(all_stamps);
   philatelist_orm_close(orm);
   normalized_search_input_clear(&normalized);
   *results = sr;

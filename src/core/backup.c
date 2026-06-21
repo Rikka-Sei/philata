@@ -1,6 +1,8 @@
 #include "philatelist/backup.h"
 
+#include <errno.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <glib/gstdio.h>
 
@@ -179,6 +181,80 @@ philatelist_backup_restore(const PhilatelistConfig *config,
   return ok;
 }
 
+/* 将单个文件通过 sftp 上传：构造临时 batch 文件（含 "put -r <local> <remote>"），
+ * 再以 argv 形式 g_spawn 执行 `sftp -b <batchfile> <target>`（不经 shell，防注入）。
+ * sftp 原生不支持把本地目录作为命令行参数直接传送，故用 batch 模式的 put -r 递归上传。 */
+static gboolean
+run_sftp_transfer(const gchar *local_dir, const gchar *target, GError **error)
+{
+  gchar *batch_path = NULL;
+  gchar *batch_contents = NULL;
+  gint batch_fd = -1;
+  gchar *argv[4];
+  gint i = 0;
+  gint wait_status = 0;
+  gboolean spawned;
+  gboolean ok = FALSE;
+
+  /* g_file_open_tmp 在 TMPDIR 下创建并返回已打开 fd；权限 0600，避免泄露 batch 内容。 */
+  batch_fd = g_file_open_tmp("philatelist-sftp-XXXXXX", &batch_path, error);
+  if (batch_fd < 0) {
+    return FALSE;
+  }
+
+  /* batch 内容：put -r 递归上传本地目录到远端。路径不经 shell 解释。 */
+  batch_contents = g_strdup_printf("put -r %s\n", local_dir);
+  {
+    gsize written = 0;
+    gsize total = strlen(batch_contents);
+    while (written < total) {
+      ssize_t n = write(batch_fd, batch_contents + written, total - written);
+      if (n < 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        g_set_error(error, PHILATELIST_BACKUP_ERROR, PHILATELIST_BACKUP_ERROR_IO,
+                    "failed to write sftp batch file: %s", g_strerror(errno));
+        g_close(batch_fd, NULL);
+        g_unlink(batch_path);
+        g_free(batch_contents);
+        g_free(batch_path);
+        return FALSE;
+      }
+      written += (gsize) n;
+    }
+  }
+  if (g_close(batch_fd, NULL) != 0) {
+    g_set_error(error, PHILATELIST_BACKUP_ERROR, PHILATELIST_BACKUP_ERROR_IO,
+                "failed to finalize sftp batch file: %s", batch_path);
+    g_unlink(batch_path);
+    g_free(batch_contents);
+    g_free(batch_path);
+    return FALSE;
+  }
+  g_free(batch_contents);
+
+  /* argv 直传 execvp、不经 shell：target/路径绝不会被解释为命令（防注入）。 */
+  argv[i++] = (gchar *) "sftp";
+  argv[i++] = (gchar *) "-b";
+  argv[i++] = batch_path;
+  argv[i++] = (gchar *) target;
+  argv[i] = NULL;
+
+  spawned = g_spawn_sync(NULL, argv, NULL, G_SPAWN_SEARCH_PATH,
+                         NULL, NULL, NULL, NULL, &wait_status, error);
+  if (!spawned) {
+    ok = FALSE;
+  } else {
+    ok = g_spawn_check_wait_status(wait_status, error);
+  }
+
+  /* 无论成败都清理临时 batch 文件。 */
+  g_unlink(batch_path);
+  g_free(batch_path);
+  return ok;
+}
+
 static gboolean
 run_transfer_command(const gchar *type, const gchar *local_dir,
                      const gchar *target, GError **error)
@@ -229,7 +305,7 @@ philatelist_backup_transport(const gchar *local_backup_dir,
   colon = strchr(remote_spec, ':');
   if (colon == NULL) {
     g_set_error(error, PHILATELIST_BACKUP_ERROR, PHILATELIST_BACKUP_ERROR_UNSUPPORTED,
-                "传输目标须形如 'type:target'（local/scp/rsync）");
+                "传输目标须形如 'type:target'（local/scp/rsync/sftp）");
     return FALSE;
   }
   type = g_strndup(remote_spec, (gsize) (colon - remote_spec));
@@ -237,6 +313,8 @@ philatelist_backup_transport(const gchar *local_backup_dir,
 
   if (g_strcmp0(type, "local") == 0) {
     ok = copy_directory_recursive(local_backup_dir, target, error);
+  } else if (g_strcmp0(type, "sftp") == 0) {
+    ok = run_sftp_transfer(local_backup_dir, target, error);
   } else if (g_strcmp0(type, "scp") == 0 || g_strcmp0(type, "rsync") == 0) {
     ok = run_transfer_command(type, local_backup_dir, target, error);
   } else {

@@ -267,7 +267,7 @@ philatelist_gemini_dispatch_path(const PhilatelistConfig *config,
 
     if (config != NULL &&
         philatelist_gemini_parse_search_query(path, &query, &error) &&
-        philatelist_search_public(config, query, &results, &error) &&
+        philatelist_search_public(config, query, 1, 0, &results, &error) &&
         results != NULL) {
       set_gemini_response(response,
                           20,

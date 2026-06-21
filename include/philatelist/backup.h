@@ -36,6 +36,9 @@ gboolean philatelist_backup_restore(const PhilatelistConfig *config,
  *   local  — 递归文件系统复制（如挂载的 NAS 路径）
  *   scp    — scp -r 到远程（user@host:/path）
  *   rsync  — rsync -a 到远程
+ *   sftp   — sftp -b <batchfile> 到远程；sftp 不支持把目录作为命令行参数直接传送，
+ *            故构造临时 batch 文件（含 "put -r <local> <remote>"），再以 argv 形式
+ *            g_spawn 执行 sftp（不经 shell，防注入）。
  * 外部传输经 argv 数组 g_spawn（不经 shell），故 target 永不会被当作命令执行（防注入）。
  * 未知 transport 或传输失败时返回 FALSE。 */
 gboolean philatelist_backup_transport(const gchar *local_backup_dir,

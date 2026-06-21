@@ -22,6 +22,17 @@ init_limit_defaults(PhilatelistConfig *config)
   config->limits.multipart_file_count = PHILATELIST_DEFAULT_MULTIPART_FILE_COUNT;
   config->limits.comment_rate_capacity = PHILATELIST_DEFAULT_COMMENT_RATE_CAPACITY;
   config->limits.comment_rate_window_sec = PHILATELIST_DEFAULT_COMMENT_RATE_WINDOW_SEC;
+  config->limits.login_rate_capacity = PHILATELIST_DEFAULT_LOGIN_RATE_CAPACITY;
+  config->limits.login_rate_window_sec = PHILATELIST_DEFAULT_LOGIN_RATE_WINDOW_SEC;
+  config->limits.share_rate_capacity = PHILATELIST_DEFAULT_SHARE_RATE_CAPACITY;
+  config->limits.share_rate_window_sec = PHILATELIST_DEFAULT_SHARE_RATE_WINDOW_SEC;
+  config->limits.search_page_size = PHILATELIST_DEFAULT_SEARCH_PAGE_SIZE;
+}
+
+static void
+init_database_defaults(PhilatelistConfig *config)
+{
+  config->db_pool_size = 10;
 }
 
 static void
@@ -287,6 +298,7 @@ philatelist_config_load_file(const gchar *path,
   config = g_new0(PhilatelistConfig, 1);
   init_template_defaults(config);
   init_limit_defaults(config);
+  init_database_defaults(config);
   init_logging_defaults(config);
   init_image_defaults(config);
 
@@ -297,6 +309,12 @@ philatelist_config_load_file(const gchar *path,
 
   if (ok) {
     ok = configure_gemini_server(&parser, config, error);
+  }
+  if (ok) {
+    int bool_value = 0;
+    if (config_lookup_bool(&parser, "server.cookie_secure", &bool_value)) {
+      config->cookie_secure = bool_value != 0;
+    }
   }
 
   if (!ok) {
@@ -332,6 +350,14 @@ philatelist_config_load_file(const gchar *path,
                 "unsupported database backend: %s",
                 backend);
     ok = FALSE;
+  }
+  if (ok) {
+    gint64 pool_size = 0;
+    if (!load_optional_positive_int64(&parser, "database.pool_size", &pool_size, error)) {
+      ok = FALSE;
+    } else if (pool_size > 0) {
+      config->db_pool_size = (guint) pool_size;
+    }
   }
 
   if (ok) {
@@ -472,6 +498,11 @@ philatelist_config_load_file(const gchar *path,
       gint64 file_count_limit = 0;
       gint64 comment_rate_capacity = 0;
       gint64 comment_rate_window = 0;
+      gint64 login_rate_capacity = 0;
+      gint64 login_rate_window = 0;
+      gint64 share_rate_capacity = 0;
+      gint64 share_rate_window = 0;
+      gint64 search_page_size = 0;
 
       if (!load_optional_positive_int64(&parser,
                                        "limits.request_body_bytes",
@@ -514,6 +545,36 @@ philatelist_config_load_file(const gchar *path,
                                        error)) {
         ok = FALSE;
       }
+      if (!load_optional_positive_int64(&parser,
+                                       "limits.login_rate_capacity",
+                                       &login_rate_capacity,
+                                       error)) {
+        ok = FALSE;
+      }
+      if (!load_optional_positive_int64(&parser,
+                                       "limits.login_rate_window_sec",
+                                       &login_rate_window,
+                                       error)) {
+        ok = FALSE;
+      }
+      if (!load_optional_positive_int64(&parser,
+                                       "limits.share_rate_capacity",
+                                       &share_rate_capacity,
+                                       error)) {
+        ok = FALSE;
+      }
+      if (!load_optional_positive_int64(&parser,
+                                       "limits.share_rate_window_sec",
+                                       &share_rate_window,
+                                       error)) {
+        ok = FALSE;
+      }
+      if (!load_optional_positive_int64(&parser,
+                                       "limits.search_page_size",
+                                       &search_page_size,
+                                       error)) {
+        ok = FALSE;
+      }
 
       if (ok) {
         if (request_limit > 0) {
@@ -538,6 +599,21 @@ philatelist_config_load_file(const gchar *path,
 
         if (comment_rate_window > 0) {
           config->limits.comment_rate_window_sec = (guint) comment_rate_window;
+        }
+        if (login_rate_capacity > 0) {
+          config->limits.login_rate_capacity = (guint) login_rate_capacity;
+        }
+        if (login_rate_window > 0) {
+          config->limits.login_rate_window_sec = (guint) login_rate_window;
+        }
+        if (share_rate_capacity > 0) {
+          config->limits.share_rate_capacity = (guint) share_rate_capacity;
+        }
+        if (share_rate_window > 0) {
+          config->limits.share_rate_window_sec = (guint) share_rate_window;
+        }
+        if (search_page_size > 0) {
+          config->limits.search_page_size = (guint) search_page_size;
         }
       }
     }
@@ -604,6 +680,15 @@ philatelist_config_load_file(const gchar *path,
 
         g_array_append_val(config->gemini_thumbnail_formats, format);
       }
+    }
+  }
+
+  /* 备份功能开关（§9.1）：backup.enabled，bool，默认 FALSE。
+   * 仅控制管理界面是否暴露备份入口；CLI 备份不受此开关影响。 */
+  if (ok) {
+    int backup_bool = 0;
+    if (config_lookup_bool(&parser, "backup.enabled", &backup_bool)) {
+      config->backup_enabled = backup_bool != 0;
     }
   }
 
