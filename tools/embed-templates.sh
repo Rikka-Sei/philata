@@ -10,7 +10,7 @@ tmp="${out}.tmp"
 {
   echo '#include "templates_builtin.h"'
   echo
-  echo 'static const PhilatelistBuiltinTemplate builtin_templates[] = {'
+  echo 'static const PhilataBuiltinTemplate builtin_templates[] = {'
 
   for file in "$@"; do
     logical_name="${file#$prefix/}"
@@ -39,8 +39,8 @@ tmp="${out}.tmp"
   echo '  { NULL, NULL, 0, 0 }'
   echo '};'
   echo
-  echo 'const PhilatelistBuiltinTemplate *'
-  echo 'philatelist_template_builtin_lookup(const gchar *name)'
+  echo 'const PhilataBuiltinTemplate *'
+  echo 'philata_template_builtin_lookup(const gchar *name)'
   echo '{'
   echo '  for (guint i = 0; builtin_templates[i].name != NULL; i++) {'
   echo '    if (g_strcmp0(builtin_templates[i].name, name) == 0) {'

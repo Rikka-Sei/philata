@@ -1,17 +1,17 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/collection.h"
-#include "philatelist/migrate.h"
-#include "philatelist/share.h"
+#include "philata/collection.h"
+#include "philata/migrate.h"
+#include "philata/share.h"
 
 static void
-init_sqlite_config(PhilatelistConfig *config,
+init_sqlite_config(PhilataConfig *config,
                    const gchar *db_path,
                    const gchar *migration_dir)
 {
   memset(config, 0, sizeof(*config));
-  config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config->db_backend = PHILATA_DB_BACKEND_SQLITE;
   config->sqlite_path = g_strdup(db_path);
   config->migration_dir = g_strdup(migration_dir);
   config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
@@ -22,7 +22,7 @@ init_sqlite_config(PhilatelistConfig *config,
 }
 
 static void
-clear_inline_config(PhilatelistConfig *config)
+clear_inline_config(PhilataConfig *config)
 {
   g_free(config->sqlite_path);
   g_free(config->migration_dir);
@@ -43,9 +43,9 @@ project_migrations_dir(void)
 static void
 test_create_and_authenticate_collection_share_link(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-share-link.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-share-link.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gint64 collection_id = 0;
   gint64 resolved_collection_id = 0;
   gchar *share_token = NULL;
@@ -54,9 +54,9 @@ test_create_and_authenticate_collection_share_link(void)
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(&config,
+  g_assert_true(philata_collection_create(&config,
                                               "private-album",
                                               "Private Album",
                                               "Only via share",
@@ -65,7 +65,7 @@ test_create_and_authenticate_collection_share_link(void)
                                               &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_share_create_collection_link(&config,
+  g_assert_true(philata_share_create_collection_link(&config,
                                                          collection_id,
                                                          "share-password-123",
                                                          NULL,
@@ -74,11 +74,11 @@ test_create_and_authenticate_collection_share_link(void)
   g_assert_no_error(error);
   g_assert_nonnull(share_token);
 
-  g_assert_true(philatelist_share_lookup_collection_id(&config, share_token, &resolved_collection_id, &error));
+  g_assert_true(philata_share_lookup_collection_id(&config, share_token, &resolved_collection_id, &error));
   g_assert_no_error(error);
   g_assert_cmpint(resolved_collection_id, ==, collection_id);
 
-  g_assert_true(philatelist_share_authenticate_collection_link(&config,
+  g_assert_true(philata_share_authenticate_collection_link(&config,
                                                                share_token,
                                                                "share-password-123",
                                                                &authenticated,
@@ -90,7 +90,7 @@ test_create_and_authenticate_collection_share_link(void)
 
   authenticated = TRUE;
   resolved_collection_id = 0;
-  g_assert_true(philatelist_share_authenticate_collection_link(&config,
+  g_assert_true(philata_share_authenticate_collection_link(&config,
                                                                share_token,
                                                                "wrong-password",
                                                                &authenticated,
@@ -110,9 +110,9 @@ test_create_and_authenticate_collection_share_link(void)
 static void
 test_expired_collection_share_link_is_rejected(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-share-expiry.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-share-expiry.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gint64 collection_id = 0;
   gint64 resolved_collection_id = 0;
   gchar *share_token = NULL;
@@ -121,9 +121,9 @@ test_expired_collection_share_link_is_rejected(void)
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(&config,
+  g_assert_true(philata_collection_create(&config,
                                               "expired-album",
                                               "Expired Album",
                                               "Only reachable via an expired share",
@@ -132,7 +132,7 @@ test_expired_collection_share_link_is_rejected(void)
                                               &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_share_create_collection_link(&config,
+  g_assert_true(philata_share_create_collection_link(&config,
                                                          collection_id,
                                                          "share-password-123",
                                                          "2000-01-01 00:00:00",
@@ -142,13 +142,13 @@ test_expired_collection_share_link_is_rejected(void)
   g_assert_nonnull(share_token);
 
   resolved_collection_id = 0;
-  g_assert_true(philatelist_share_lookup_collection_id(&config, share_token, &resolved_collection_id, &error));
+  g_assert_true(philata_share_lookup_collection_id(&config, share_token, &resolved_collection_id, &error));
   g_assert_no_error(error);
   g_assert_cmpint(resolved_collection_id, ==, 0);
 
   authenticated = TRUE;
   resolved_collection_id = 0;
-  g_assert_true(philatelist_share_authenticate_collection_link(&config,
+  g_assert_true(philata_share_authenticate_collection_link(&config,
                                                                share_token,
                                                                "share-password-123",
                                                                &authenticated,
@@ -167,9 +167,9 @@ test_expired_collection_share_link_is_rejected(void)
 static void
 test_unexpired_collection_share_link_is_resolvable(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-share-future.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-share-future.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gint64 collection_id = 0;
   gint64 resolved_collection_id = 0;
   gchar *share_token = NULL;
@@ -178,9 +178,9 @@ test_unexpired_collection_share_link_is_resolvable(void)
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(&config,
+  g_assert_true(philata_collection_create(&config,
                                               "future-album",
                                               "Future Album",
                                               "Reachable until the far future",
@@ -189,7 +189,7 @@ test_unexpired_collection_share_link_is_resolvable(void)
                                               &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_share_create_collection_link(&config,
+  g_assert_true(philata_share_create_collection_link(&config,
                                                          collection_id,
                                                          "share-password-123",
                                                          "2999-01-01 00:00:00",
@@ -197,7 +197,7 @@ test_unexpired_collection_share_link_is_resolvable(void)
                                                          &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_share_authenticate_collection_link(&config,
+  g_assert_true(philata_share_authenticate_collection_link(&config,
                                                                share_token,
                                                                "share-password-123",
                                                                &authenticated,

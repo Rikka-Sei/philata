@@ -1,14 +1,14 @@
-#ifndef PHILATELIST_STAMP_REPO_H
-#define PHILATELIST_STAMP_REPO_H
+#ifndef PHILATA_STAMP_REPO_H
+#define PHILATA_STAMP_REPO_H
 
 #include <glib.h>
 
-#include "philatelist/orm.h"
-#include "philatelist/stamp.h"
+#include "philata/orm.h"
+#include "philata/stamp.h"
 
 G_BEGIN_DECLS
 
-gboolean philatelist_stamp_repo_create(PhilatelistOrm *orm,
+gboolean philata_stamp_repo_create(PhilataOrm *orm,
                                        gint64 collection_id,
                                        const gchar *title,
                                        const gchar *description,
@@ -16,22 +16,22 @@ gboolean philatelist_stamp_repo_create(PhilatelistOrm *orm,
                                        gint64 *stamp_id,
                                        GError **error);
 
-gboolean philatelist_stamp_repo_update_exif(PhilatelistOrm *orm,
+gboolean philata_stamp_repo_update_exif(PhilataOrm *orm,
                                             gint64 stamp_id,
-                                            const PhilatelistExif *exif,
+                                            const PhilataExif *exif,
                                             GError **error);
 
-GPtrArray *philatelist_stamp_repo_list_for_collection(PhilatelistOrm *orm,
+GPtrArray *philata_stamp_repo_list_for_collection(PhilataOrm *orm,
                                                        gint64 collection_id,
                                                        GError **error);
 
-gboolean philatelist_stamp_repo_get_by_id(PhilatelistOrm *orm,
+gboolean philata_stamp_repo_get_by_id(PhilataOrm *orm,
                                            gint64 stamp_id,
                                            gboolean require_public_collection,
-                                           PhilatelistStamp **stamp,
+                                           PhilataStamp **stamp,
                                            GError **error);
 
-gboolean philatelist_stamp_repo_image_visibility(PhilatelistOrm *orm,
+gboolean philata_stamp_repo_image_visibility(PhilataOrm *orm,
                                                   const gchar *image_path,
                                                   gboolean *found,
                                                   gboolean *is_public,

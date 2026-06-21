@@ -1,8 +1,8 @@
-#include "philatelist/exif.h"
+#include "philata/exif.h"
 
 #include <MagickWand/MagickWand.h>
 
-#include "philatelist/thumbnail.h"
+#include "philata/thumbnail.h"
 
 static gchar *
 dup_image_property(MagickWand *wand, const char *name)
@@ -20,37 +20,37 @@ dup_image_property(MagickWand *wand, const char *name)
 }
 
 GQuark
-philatelist_exif_error_quark(void)
+philata_exif_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-exif-error");
+  return g_quark_from_static_string("philata-exif-error");
 }
 
 gboolean
-philatelist_exif_extract(const guint8 *data,
+philata_exif_extract(const guint8 *data,
                          gsize length,
-                         PhilatelistExif **out,
+                         PhilataExif **out,
                          GError **error)
 {
   MagickWand *wand = NULL;
-  PhilatelistExif *exif = NULL;
+  PhilataExif *exif = NULL;
 
   g_return_val_if_fail(data != NULL, FALSE);
   g_return_val_if_fail(out != NULL, FALSE);
 
   /* 复用缩略图子系统的幂等 MagickWand genesis，避免重复初始化/终止失衡。 */
-  philatelist_thumbnail_init(NULL);
+  philata_thumbnail_init(NULL);
 
   wand = NewMagickWand();
   if (MagickReadImageBlob(wand, data, length) == MagickFalse) {
     DestroyMagickWand(wand);
     g_set_error(error,
-                PHILATELIST_EXIF_ERROR,
-                PHILATELIST_EXIF_ERROR_DECODE,
+                PHILATA_EXIF_ERROR,
+                PHILATA_EXIF_ERROR_DECODE,
                 "无法解码图像以提取 EXIF");
     return FALSE;
   }
 
-  exif = g_new0(PhilatelistExif, 1);
+  exif = g_new0(PhilataExif, 1);
   exif->camera_make = dup_image_property(wand, "exif:Make");
   exif->camera_model = dup_image_property(wand, "exif:Model");
   exif->taken_at = dup_image_property(wand, "exif:DateTimeOriginal");
@@ -63,7 +63,7 @@ philatelist_exif_extract(const guint8 *data,
 }
 
 void
-philatelist_exif_free(PhilatelistExif *exif)
+philata_exif_free(PhilataExif *exif)
 {
   if (exif == NULL) {
     return;

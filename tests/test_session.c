@@ -1,17 +1,17 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/auth.h"
-#include "philatelist/migrate.h"
-#include "philatelist/session.h"
+#include "philata/auth.h"
+#include "philata/migrate.h"
+#include "philata/session.h"
 
 static void
-init_sqlite_config(PhilatelistConfig *config,
+init_sqlite_config(PhilataConfig *config,
                    const gchar *db_path,
                    const gchar *migration_dir)
 {
   memset(config, 0, sizeof(*config));
-  config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config->db_backend = PHILATA_DB_BACKEND_SQLITE;
   config->sqlite_path = g_strdup(db_path);
   config->migration_dir = g_strdup(migration_dir);
   config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
@@ -22,7 +22,7 @@ init_sqlite_config(PhilatelistConfig *config,
 }
 
 static void
-clear_inline_config(PhilatelistConfig *config)
+clear_inline_config(PhilataConfig *config)
 {
   g_free(config->sqlite_path);
   g_free(config->migration_dir);
@@ -43,9 +43,9 @@ project_migrations_dir(void)
 static void
 test_create_and_validate_admin_session(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-session-test.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-session-test.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gchar *session_token = NULL;
   gchar *username = NULL;
   GError *error = NULL;
@@ -53,16 +53,16 @@ test_create_and_validate_admin_session(void)
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
 
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_true(philata_auth_create_admin(&config, "admin", "password123", &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_session_create_for_admin(&config, "admin", &session_token, &error));
+  g_assert_true(philata_session_create_for_admin(&config, "admin", &session_token, &error));
   g_assert_no_error(error);
   g_assert_nonnull(session_token);
 
-  g_assert_true(philatelist_session_validate(&config, session_token, &username, &error));
+  g_assert_true(philata_session_validate(&config, session_token, &username, &error));
   g_assert_no_error(error);
   g_assert_cmpstr(username, ==, "admin");
 
@@ -77,18 +77,18 @@ test_create_and_validate_admin_session(void)
 static void
 test_invalid_session_token_is_rejected(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-session-invalid.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-session-invalid.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gchar *username = NULL;
   GError *error = NULL;
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
 
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_session_validate(&config, "deadbeef", &username, &error));
+  g_assert_true(philata_session_validate(&config, "deadbeef", &username, &error));
   g_assert_no_error(error);
   g_assert_null(username);
 

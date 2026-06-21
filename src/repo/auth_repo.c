@@ -1,7 +1,7 @@
 #include "auth_repo.h"
 
 gboolean
-philatelist_auth_repo_lookup_password_hash(PhilatelistOrm *orm,
+philata_auth_repo_lookup_password_hash(PhilataOrm *orm,
                                            const gchar *username,
                                            gchar **password_hash,
                                            GError **error)
@@ -17,7 +17,7 @@ philatelist_auth_repo_lookup_password_hash(PhilatelistOrm *orm,
 
   *password_hash = NULL;
 
-  stmt = philatelist_orm_parse_statement(orm,
+  stmt = philata_orm_parse_statement(orm,
                                          "SELECT password_hash FROM admin_users WHERE username = ##username::gchararray LIMIT 1",
                                          &params,
                                          error);
@@ -25,13 +25,13 @@ philatelist_auth_repo_lookup_password_hash(PhilatelistOrm *orm,
     return FALSE;
   }
 
-  if (!philatelist_orm_bind_string(params, "username", username, error)) {
+  if (!philata_orm_bind_string(params, "username", username, error)) {
     g_object_unref(params);
     g_object_unref(stmt);
     return FALSE;
   }
 
-  model = philatelist_orm_statement_execute_select(orm, stmt, params, error);
+  model = philata_orm_statement_execute_select(orm, stmt, params, error);
   g_object_unref(params);
   g_object_unref(stmt);
   if (model == NULL) {
@@ -50,7 +50,7 @@ philatelist_auth_repo_lookup_password_hash(PhilatelistOrm *orm,
 }
 
 GPtrArray *
-philatelist_auth_repo_list_admin_usernames(PhilatelistOrm *orm,
+philata_auth_repo_list_admin_usernames(PhilataOrm *orm,
                                            GError **error)
 {
   GPtrArray *usernames = NULL;
@@ -59,7 +59,7 @@ philatelist_auth_repo_list_admin_usernames(PhilatelistOrm *orm,
   g_return_val_if_fail(orm != NULL, NULL);
 
   usernames = g_ptr_array_new_with_free_func(g_free);
-  model = philatelist_orm_execute_select(orm,
+  model = philata_orm_execute_select(orm,
                                          "SELECT username FROM admin_users ORDER BY username ASC",
                                          error);
   if (model == NULL) {
@@ -82,7 +82,7 @@ philatelist_auth_repo_list_admin_usernames(PhilatelistOrm *orm,
 }
 
 gboolean
-philatelist_auth_repo_create_admin(PhilatelistOrm *orm,
+philata_auth_repo_create_admin(PhilataOrm *orm,
                                    const gchar *username,
                                    const gchar *password_hash,
                                    GError **error)
@@ -96,7 +96,7 @@ philatelist_auth_repo_create_admin(PhilatelistOrm *orm,
   g_return_val_if_fail(username != NULL, FALSE);
   g_return_val_if_fail(password_hash != NULL, FALSE);
 
-  stmt = philatelist_orm_parse_statement(orm,
+  stmt = philata_orm_parse_statement(orm,
                                          "INSERT INTO admin_users(username, password_hash) "
                                          "VALUES (##username::gchararray, ##password_hash::gchararray)",
                                          &params,
@@ -105,14 +105,14 @@ philatelist_auth_repo_create_admin(PhilatelistOrm *orm,
     return FALSE;
   }
 
-  if (!philatelist_orm_bind_string(params, "username", username, error) ||
-      !philatelist_orm_bind_string(params, "password_hash", password_hash, error)) {
+  if (!philata_orm_bind_string(params, "username", username, error) ||
+      !philata_orm_bind_string(params, "password_hash", password_hash, error)) {
     g_object_unref(params);
     g_object_unref(stmt);
     return FALSE;
   }
 
-  changed = philatelist_orm_statement_execute_non_select(orm, stmt, params, error);
+  changed = philata_orm_statement_execute_non_select(orm, stmt, params, error);
   ok = (changed == 1);
 
   g_object_unref(params);
@@ -121,7 +121,7 @@ philatelist_auth_repo_create_admin(PhilatelistOrm *orm,
 }
 
 gint
-philatelist_auth_repo_set_password_hash(PhilatelistOrm *orm,
+philata_auth_repo_set_password_hash(PhilataOrm *orm,
                                         const gchar *username,
                                         const gchar *password_hash,
                                         GError **error)
@@ -134,7 +134,7 @@ philatelist_auth_repo_set_password_hash(PhilatelistOrm *orm,
   g_return_val_if_fail(username != NULL, -1);
   g_return_val_if_fail(password_hash != NULL, -1);
 
-  stmt = philatelist_orm_parse_statement(orm,
+  stmt = philata_orm_parse_statement(orm,
                                          "UPDATE admin_users SET password_hash = ##password_hash::gchararray "
                                          "WHERE username = ##username::gchararray",
                                          &params,
@@ -143,21 +143,21 @@ philatelist_auth_repo_set_password_hash(PhilatelistOrm *orm,
     return -1;
   }
 
-  if (!philatelist_orm_bind_string(params, "password_hash", password_hash, error) ||
-      !philatelist_orm_bind_string(params, "username", username, error)) {
+  if (!philata_orm_bind_string(params, "password_hash", password_hash, error) ||
+      !philata_orm_bind_string(params, "username", username, error)) {
     g_object_unref(params);
     g_object_unref(stmt);
     return -1;
   }
 
-  changed = philatelist_orm_statement_execute_non_select(orm, stmt, params, error);
+  changed = philata_orm_statement_execute_non_select(orm, stmt, params, error);
   g_object_unref(params);
   g_object_unref(stmt);
   return changed;
 }
 
 gint
-philatelist_auth_repo_delete_admin(PhilatelistOrm *orm,
+philata_auth_repo_delete_admin(PhilataOrm *orm,
                                    const gchar *username,
                                    GError **error)
 {
@@ -168,7 +168,7 @@ philatelist_auth_repo_delete_admin(PhilatelistOrm *orm,
   g_return_val_if_fail(orm != NULL, -1);
   g_return_val_if_fail(username != NULL, -1);
 
-  stmt = philatelist_orm_parse_statement(orm,
+  stmt = philata_orm_parse_statement(orm,
                                          "DELETE FROM admin_users WHERE username = ##username::gchararray",
                                          &params,
                                          error);
@@ -176,13 +176,13 @@ philatelist_auth_repo_delete_admin(PhilatelistOrm *orm,
     return -1;
   }
 
-  if (!philatelist_orm_bind_string(params, "username", username, error)) {
+  if (!philata_orm_bind_string(params, "username", username, error)) {
     g_object_unref(params);
     g_object_unref(stmt);
     return -1;
   }
 
-  changed = philatelist_orm_statement_execute_non_select(orm, stmt, params, error);
+  changed = philata_orm_statement_execute_non_select(orm, stmt, params, error);
   g_object_unref(params);
   g_object_unref(stmt);
   return changed;

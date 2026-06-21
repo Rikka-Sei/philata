@@ -1,10 +1,10 @@
 # Configuration
 
-Philatelist 默认从 `/etc/philatelist/philatelist.conf` 读取配置。
+Philata 默认从 `/etc/philata/philata.conf` 读取配置。
 
 **文件格式**：[libconfig](https://www.hyperrealm.com/libconfig/) 语法（嵌套段 `section: { key = value; };`、字符串带引号、语句以分号结尾）。这是项目主配置的唯一格式。
 
-示例配置文件见 [examples/philatelist.conf](../examples/philatelist.conf)。
+示例配置文件见 [examples/philata.conf](../examples/philata.conf)。
 
 ## HTTP 配置（必填）
 
@@ -58,7 +58,7 @@ MariaDB 后端还需（缺一即报 `missing required config key`）：
 - `limits.share_rate_window_sec`：分享限流时间窗口秒数（默认 `60`）
 - `limits.search_page_size`：搜索结果每页条数（默认 `24`，§4.6/§7）
 
-未设置时使用默认值（见 `philatelist/limits.h`）。
+未设置时使用默认值（见 `philata/limits.h`）。
 
 ## 日志配置（可选）
 
@@ -75,7 +75,7 @@ MariaDB 后端还需（缺一即报 `missing required config key`）：
 logging: {
   level = "info";
   targets = [ "stdout", "file" ];
-  file = "/var/log/philatelist/app.log";
+  file = "/var/log/philata/app.log";
 };
 ```
 
@@ -85,7 +85,7 @@ logging: {
 
 开启后，管理界面 `/admin/backup` 暴露备份入口（受管理员认证 + CSRF 保护），可在
 `storage_root_dir` 的同级 `backups` 目录下生成数据库与媒体文件的完整备份。该开关
-仅控制 Web 管理入口；CLI `philatelist-backup` 命令不受此开关影响。
+仅控制 Web 管理入口；CLI `philata-backup` 命令不受此开关影响。
 
 示例：
 
@@ -95,6 +95,6 @@ backup: {
 };
 ```
 
-备份异地传输支持的 transport（`philatelist-backup --remote type:target`）：`local`、
+备份异地传输支持的 transport（`philata-backup --remote type:target`）：`local`、
 `scp`、`rsync`、`sftp`。其中 `sftp` 通过临时 batch 文件（`put -r`）经 `g_spawn`
 执行，不经 shell（防注入）。

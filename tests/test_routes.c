@@ -1,50 +1,50 @@
 #include <glib.h>
 
 #include "http_internal.h"
-#include "philatelist/routes.h"
-#include "philatelist/session.h"
+#include "philata/routes.h"
+#include "philata/session.h"
 
 static void
 test_public_http_paths_accept_public_endpoints(void)
 {
-  g_assert_true(philatelist_route_is_public_http_path("/"));
-  g_assert_true(philatelist_route_is_public_http_path("/collections"));
-  g_assert_true(philatelist_route_is_public_http_path("/collections/china-1897"));
-  g_assert_true(philatelist_route_is_public_http_path("/stamps/42"));
-  g_assert_true(philatelist_route_is_public_http_path("/tags"));
-  g_assert_true(philatelist_route_is_public_http_path("/tags/region/china"));
-  g_assert_true(philatelist_route_is_public_http_path("/search"));
-  g_assert_true(philatelist_route_is_public_http_path("/search/china"));
+  g_assert_true(philata_route_is_public_http_path("/"));
+  g_assert_true(philata_route_is_public_http_path("/collections"));
+  g_assert_true(philata_route_is_public_http_path("/collections/china-1897"));
+  g_assert_true(philata_route_is_public_http_path("/stamps/42"));
+  g_assert_true(philata_route_is_public_http_path("/tags"));
+  g_assert_true(philata_route_is_public_http_path("/tags/region/china"));
+  g_assert_true(philata_route_is_public_http_path("/search"));
+  g_assert_true(philata_route_is_public_http_path("/search/china"));
 }
 
 static void
 test_public_http_paths_reject_admin_endpoints(void)
 {
-  g_assert_false(philatelist_route_is_public_http_path("/admin"));
-  g_assert_false(philatelist_route_is_public_http_path("/admin/login"));
+  g_assert_false(philata_route_is_public_http_path("/admin"));
+  g_assert_false(philata_route_is_public_http_path("/admin/login"));
 }
 
 static void
 test_admin_http_paths_accept_admin_endpoints(void)
 {
-  g_assert_true(philatelist_route_is_admin_http_path("/admin"));
-  g_assert_true(philatelist_route_is_admin_http_path("/admin/login"));
+  g_assert_true(philata_route_is_admin_http_path("/admin"));
+  g_assert_true(philata_route_is_admin_http_path("/admin/login"));
 }
 
 static void
 test_admin_http_paths_reject_public_endpoints(void)
 {
-  g_assert_false(philatelist_route_is_admin_http_path("/"));
-  g_assert_false(philatelist_route_is_admin_http_path("/collections"));
+  g_assert_false(philata_route_is_admin_http_path("/"));
+  g_assert_false(philata_route_is_admin_http_path("/collections"));
 }
 
 static void
 test_admin_session_required_for_admin_post_routes(void)
 {
-  g_assert_true(philatelist_route_requires_admin_session_for_post("POST", "/admin"));
-  g_assert_false(philatelist_route_requires_admin_session_for_post("POST", "/admin/login"));
-  g_assert_false(philatelist_route_requires_admin_session_for_post("GET", "/admin/collections"));
-  g_assert_false(philatelist_route_requires_admin_session_for_post("POST", "/share/token"));
+  g_assert_true(philata_route_requires_admin_session_for_post("POST", "/admin"));
+  g_assert_false(philata_route_requires_admin_session_for_post("POST", "/admin/login"));
+  g_assert_false(philata_route_requires_admin_session_for_post("GET", "/admin/collections"));
+  g_assert_false(philata_route_requires_admin_session_for_post("POST", "/share/token"));
 }
 
 static void
@@ -54,7 +54,7 @@ test_split_cookie_keeps_bare_session_token_without_csrf(void)
   gchar *csrf_token = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_session_split_cookie_value("abcdef",
+  g_assert_true(philata_session_split_cookie_value("abcdef",
                                                        &session_token,
                                                        &csrf_token,
                                                        &error));
@@ -73,7 +73,7 @@ test_split_cookie_preserves_independent_csrf_token(void)
   gchar *csrf_token = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_session_split_cookie_value("abcdef.123456",
+  g_assert_true(philata_session_split_cookie_value("abcdef.123456",
                                                        &session_token,
                                                        &csrf_token,
                                                        &error));
@@ -89,19 +89,19 @@ test_split_cookie_preserves_independent_csrf_token(void)
 static void
 test_session_cookie_value_exposes_csrf_to_request_context(void)
 {
-  PhilatelistHttpRequest request = { 0 };
+  PhilataHttpRequest request = { 0 };
 
   request.cookies = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 
   g_hash_table_insert(request.cookies,
-                      g_strdup("philatelist_session"),
+                      g_strdup("philata_session"),
                       g_strdup("abcdef.123456"));
-  g_assert_cmpstr(request_cookie_value(&request, "philatelist_session"), ==, "123456");
+  g_assert_cmpstr(request_cookie_value(&request, "philata_session"), ==, "123456");
 
   g_hash_table_replace(request.cookies,
-                       g_strdup("philatelist_session"),
+                       g_strdup("philata_session"),
                        g_strdup("abcdef"));
-  g_assert_null(request_cookie_value(&request, "philatelist_session"));
+  g_assert_null(request_cookie_value(&request, "philata_session"));
 
   g_hash_table_unref(request.cookies);
 }
@@ -109,7 +109,7 @@ test_session_cookie_value_exposes_csrf_to_request_context(void)
 static void
 test_csrf_match_uses_cookie_csrf_not_session_token(void)
 {
-  PhilatelistHttpRequest request = { 0 };
+  PhilataHttpRequest request = { 0 };
 
   request.form_fields = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
 

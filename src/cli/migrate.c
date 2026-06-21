@@ -2,15 +2,15 @@
 #include <glib/gstdio.h>
 
 #include "log.h"
-#include "philatelist/config.h"
-#include "philatelist/migrate.h"
+#include "philata/config.h"
+#include "philata/migrate.h"
 
 static gint
-run_list_command(const PhilatelistConfig *config,
+run_list_command(const PhilataConfig *config,
                  gboolean dry_run,
                  GError **error)
 {
-  PhilatelistMigrationPlan *plan = philatelist_migrate_discover(config->migration_dir,
+  PhilataMigrationPlan *plan = philata_migrate_discover(config->migration_dir,
                                                                 config->db_backend,
                                                                 error);
 
@@ -18,24 +18,24 @@ run_list_command(const PhilatelistConfig *config,
     return 1;
   }
 
-  for (guint i = 0; i < philatelist_migration_plan_length(plan); i++) {
-    const PhilatelistMigration *migration = philatelist_migration_plan_get(plan, i);
+  for (guint i = 0; i < philata_migration_plan_length(plan); i++) {
+    const PhilataMigration *migration = philata_migration_plan_get(plan, i);
 
-    philatelist_log_info("%03u %s %s%s",
+    philata_log_info("%03u %s %s%s",
             migration->version,
             migration->name,
             migration->path,
             dry_run ? " [pending-check-required]" : "");
   }
 
-  philatelist_migration_plan_free(plan);
+  philata_migration_plan_free(plan);
   return 0;
 }
 
 static gchar *
 default_config_path(void)
 {
-  return philatelist_config_default_path();
+  return philata_config_default_path();
 }
 
 int
@@ -43,7 +43,7 @@ main(int argc, char **argv)
 {
   gchar *config_path = default_config_path();
   gboolean dry_run = FALSE;
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
   GOptionContext *options = NULL;
   GOptionEntry entries[] = {
@@ -57,15 +57,15 @@ main(int argc, char **argv)
   g_option_context_add_main_entries(options, entries, NULL);
 
   if (!g_option_context_parse(options, &argc, &argv, &error)) {
-    philatelist_log_error("%s\n", error->message);
+    philata_log_error("%s\n", error->message);
     g_clear_error(&error);
     g_option_context_free(options);
     g_free(config_path);
     return 1;
   }
 
-  if (!philatelist_config_load_file(config_path, &config, &error)) {
-    philatelist_log_error("%s\n", error->message);
+  if (!philata_config_load_file(config_path, &config, &error)) {
+    philata_log_error("%s\n", error->message);
     g_clear_error(&error);
     g_option_context_free(options);
     g_free(config_path);
@@ -79,22 +79,22 @@ main(int argc, char **argv)
   } else if (argc == 1 || g_strcmp0(argv[1], "up") == 0) {
     guint applied_count = 0;
 
-    if (!philatelist_migrate_apply_pending(config, &applied_count, &error)) {
+    if (!philata_migrate_apply_pending(config, &applied_count, &error)) {
       exit_code = 1;
     } else {
-      philatelist_log_info("Applied %u pending migration(s)\n", applied_count);
+      philata_log_info("Applied %u pending migration(s)\n", applied_count);
     }
   } else {
-    philatelist_log_error("Unknown command: %s\n", argv[1]);
+    philata_log_error("Unknown command: %s\n", argv[1]);
     exit_code = 1;
   }
 
   if (error != NULL) {
-    philatelist_log_error("%s\n", error->message);
+    philata_log_error("%s\n", error->message);
     g_clear_error(&error);
   }
 
-  philatelist_config_free(config);
+  philata_config_free(config);
   g_option_context_free(options);
   g_free(config_path);
   return exit_code;

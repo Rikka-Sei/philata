@@ -1,9 +1,9 @@
-#include "philatelist/collection.h"
+#include "philata/collection.h"
 
 #include "collection_repo.h"
 #include "collection_repo.h"
-#include "philatelist/input.h"
-#include "philatelist/orm.h"
+#include "philata/input.h"
+#include "philata/orm.h"
 
 typedef struct {
   gchar *slug;
@@ -53,8 +53,8 @@ normalize_description(const gchar *raw_description,
 
   if (!g_utf8_validate(raw_description, -1, NULL)) {
     g_set_error(error,
-                PHILATELIST_COLLECTION_ERROR,
-                PHILATELIST_COLLECTION_ERROR_INVALID_DESCRIPTION,
+                PHILATA_COLLECTION_ERROR,
+                PHILATA_COLLECTION_ERROR_INVALID_DESCRIPTION,
                 "description must be valid UTF-8");
     return FALSE;
   }
@@ -62,8 +62,8 @@ normalize_description(const gchar *raw_description,
   description = g_strstrip(g_strdup(raw_description));
   if (strlen(description) > 4096) {
     g_set_error(error,
-                PHILATELIST_COLLECTION_ERROR,
-                PHILATELIST_COLLECTION_ERROR_INVALID_DESCRIPTION,
+                PHILATA_COLLECTION_ERROR,
+                PHILATA_COLLECTION_ERROR_INVALID_DESCRIPTION,
                 "description is too long");
     g_free(description);
     return FALSE;
@@ -84,10 +84,10 @@ normalize_collection_input(const gchar *slug,
 
   memset(normalized, 0, sizeof(*normalized));
 
-  if (!philatelist_input_normalize(slug, 128, &normalized->slug, &local_error)) {
+  if (!philata_input_normalize(slug, 128, &normalized->slug, &local_error)) {
     g_set_error(error,
-                PHILATELIST_COLLECTION_ERROR,
-                PHILATELIST_COLLECTION_ERROR_INVALID_SLUG,
+                PHILATA_COLLECTION_ERROR,
+                PHILATA_COLLECTION_ERROR_INVALID_SLUG,
                 "%s",
                 local_error != NULL ? local_error->message : "invalid slug");
     g_clear_error(&local_error);
@@ -96,17 +96,17 @@ normalize_collection_input(const gchar *slug,
 
   if (!slug_is_valid(normalized->slug)) {
     g_set_error(error,
-                PHILATELIST_COLLECTION_ERROR,
-                PHILATELIST_COLLECTION_ERROR_INVALID_SLUG,
+                PHILATA_COLLECTION_ERROR,
+                PHILATA_COLLECTION_ERROR_INVALID_SLUG,
                 "slug must only contain lowercase letters, digits, and hyphens");
     normalized_collection_input_clear(normalized);
     return FALSE;
   }
 
-  if (!philatelist_input_normalize(title, 255, &normalized->title, &local_error)) {
+  if (!philata_input_normalize(title, 255, &normalized->title, &local_error)) {
     g_set_error(error,
-                PHILATELIST_COLLECTION_ERROR,
-                PHILATELIST_COLLECTION_ERROR_INVALID_TITLE,
+                PHILATA_COLLECTION_ERROR,
+                PHILATA_COLLECTION_ERROR_INVALID_TITLE,
                 "%s",
                 local_error != NULL ? local_error->message : "invalid title");
     g_clear_error(&local_error);
@@ -123,13 +123,13 @@ normalize_collection_input(const gchar *slug,
 }
 
 GQuark
-philatelist_collection_error_quark(void)
+philata_collection_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-collection-error");
+  return g_quark_from_static_string("philata-collection-error");
 }
 
 void
-philatelist_collection_free(PhilatelistCollection *collection)
+philata_collection_free(PhilataCollection *collection)
 {
   if (collection == NULL) {
     return;
@@ -142,7 +142,7 @@ philatelist_collection_free(PhilatelistCollection *collection)
 }
 
 void
-philatelist_collection_revision_free(PhilatelistCollectionRevision *revision)
+philata_collection_revision_free(PhilataCollectionRevision *revision)
 {
   if (revision == NULL) {
     return;
@@ -157,60 +157,60 @@ philatelist_collection_revision_free(PhilatelistCollectionRevision *revision)
 }
 
 gboolean
-philatelist_collection_create(const PhilatelistConfig *config,
+philata_collection_create(const PhilataConfig *config,
                               const gchar *slug, const gchar *title,
                               const gchar *description, gboolean is_public,
                               gint64 *collection_id, GError **error)
 {
   NormalizedCollectionInput input;
-  PhilatelistOrm *orm = NULL;
-  PhilatelistCollection *existing = NULL;
+  PhilataOrm *orm = NULL;
+  PhilataCollection *existing = NULL;
   gint64 created_id = 0;
   gboolean ok = FALSE;
 
   if (collection_id != NULL) *collection_id = 0;
   if (!normalize_collection_input(slug, title, description, &input, error)) return FALSE;
 
-  orm = philatelist_orm_open(config, error);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) { normalized_collection_input_clear(&input); return FALSE; }
 
-  if (!philatelist_collection_get_by_slug(config, input.slug, &existing, error)) {
-    philatelist_orm_close(orm); normalized_collection_input_clear(&input); return FALSE;
+  if (!philata_collection_get_by_slug(config, input.slug, &existing, error)) {
+    philata_orm_close(orm); normalized_collection_input_clear(&input); return FALSE;
   }
   if (existing != NULL) {
-    philatelist_collection_free(existing);
-    g_set_error(error, PHILATELIST_COLLECTION_ERROR, PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS,
+    philata_collection_free(existing);
+    g_set_error(error, PHILATA_COLLECTION_ERROR, PHILATA_COLLECTION_ERROR_ALREADY_EXISTS,
                 "collection slug already exists: %s", input.slug);
-    philatelist_orm_close(orm); normalized_collection_input_clear(&input); return FALSE;
+    philata_orm_close(orm); normalized_collection_input_clear(&input); return FALSE;
   }
 
-  ok = philatelist_collection_repo_create(orm, input.slug, input.title,
+  ok = philata_collection_repo_create(orm, input.slug, input.title,
                                           input.description, is_public, &created_id, error);
 
   if (ok) {
-    PhilatelistCollection *created = NULL;
-    if (philatelist_collection_get_by_slug(config, input.slug, &created, error) && created != NULL) {
-      PhilatelistOrm *record_orm = philatelist_orm_open(config, error);
+    PhilataCollection *created = NULL;
+    if (philata_collection_get_by_slug(config, input.slug, &created, error) && created != NULL) {
+      PhilataOrm *record_orm = philata_orm_open(config, error);
       if (record_orm == NULL ||
-          !philatelist_collection_repo_record_revision(record_orm, created, "create", error)) {
-        if (record_orm) philatelist_orm_close(record_orm);
-        philatelist_collection_free(created);
+          !philata_collection_repo_record_revision(record_orm, created, "create", error)) {
+        if (record_orm) philata_orm_close(record_orm);
+        philata_collection_free(created);
       } else {
-        philatelist_orm_close(record_orm);
+        philata_orm_close(record_orm);
         if (collection_id != NULL) *collection_id = created->id;
-        philatelist_collection_free(created);
+        philata_collection_free(created);
         ok = TRUE;
       }
     }
   }
 
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   normalized_collection_input_clear(&input);
   return ok;
 }
 
 gboolean
-philatelist_collection_update(const PhilatelistConfig *config,
+philata_collection_update(const PhilataConfig *config,
                               const gchar *current_slug,
                               const gchar *new_slug,
                               const gchar *title,
@@ -220,9 +220,9 @@ philatelist_collection_update(const PhilatelistConfig *config,
                               GError **error)
 {
   NormalizedCollectionInput input;
-  PhilatelistCollection *existing = NULL;
-  PhilatelistCollection *conflict = NULL;
-  PhilatelistOrm *orm = NULL;
+  PhilataCollection *existing = NULL;
+  PhilataCollection *conflict = NULL;
+  PhilataOrm *orm = NULL;
   gint changed = -1;
   gchar *updated_slug = NULL;
 
@@ -233,7 +233,7 @@ philatelist_collection_update(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  if (!philatelist_collection_get_by_slug(config, current_slug, &existing, error)) {
+  if (!philata_collection_get_by_slug(config, current_slug, &existing, error)) {
     normalized_collection_input_clear(&input);
     return FALSE;
   }
@@ -244,49 +244,49 @@ philatelist_collection_update(const PhilatelistConfig *config,
 
   /* 修改 slug 时要先做唯一性检查，避免把“更新自己”误判成冲突。 */
   if (g_strcmp0(existing->slug, input.slug) != 0) {
-    if (!philatelist_collection_get_by_slug(config, input.slug, &conflict, error)) {
-      philatelist_collection_free(existing);
+    if (!philata_collection_get_by_slug(config, input.slug, &conflict, error)) {
+      philata_collection_free(existing);
       normalized_collection_input_clear(&input);
       return FALSE;
     }
     if (conflict != NULL) {
-      philatelist_collection_free(conflict);
-      philatelist_collection_free(existing);
+      philata_collection_free(conflict);
+      philata_collection_free(existing);
       normalized_collection_input_clear(&input);
       g_set_error(error,
-                  PHILATELIST_COLLECTION_ERROR,
-                  PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS,
+                  PHILATA_COLLECTION_ERROR,
+                  PHILATA_COLLECTION_ERROR_ALREADY_EXISTS,
                   "collection slug already exists: %s",
                   input.slug);
       return FALSE;
     }
   }
 
-  orm = philatelist_orm_open(config, error);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) {
-    philatelist_collection_free(existing);
+    philata_collection_free(existing);
     normalized_collection_input_clear(&input);
     return FALSE;
   }
 
-  changed = philatelist_collection_repo_update(orm, existing->id, input.slug,
+  changed = philata_collection_repo_update(orm, existing->id, input.slug,
                                                input.title, input.description,
                                                is_public, error);
   updated_slug = g_strdup(input.slug);
-  philatelist_orm_close(orm);
-  philatelist_collection_free(existing);
+  philata_orm_close(orm);
+  philata_collection_free(existing);
   normalized_collection_input_clear(&input);
 
-  if (!philatelist_orm_non_select_succeeded(changed)) {
+  if (!philata_orm_non_select_succeeded(changed)) {
     return FALSE;
   }
 
   *updated = changed > 0;
   if (*updated) {
-    PhilatelistCollection *reloaded = NULL;
-    PhilatelistOrm *record_orm = NULL;
+    PhilataCollection *reloaded = NULL;
+    PhilataOrm *record_orm = NULL;
 
-    if (!philatelist_collection_get_by_slug(config, updated_slug, &reloaded, error)) {
+    if (!philata_collection_get_by_slug(config, updated_slug, &reloaded, error)) {
       g_free(updated_slug);
       return FALSE;
     }
@@ -295,19 +295,19 @@ philatelist_collection_update(const PhilatelistConfig *config,
       return FALSE;
     }
 
-    record_orm = philatelist_orm_open(config, error);
+    record_orm = philata_orm_open(config, error);
     if (record_orm == NULL ||
-        !philatelist_collection_repo_record_revision(record_orm, reloaded, "update", error)) {
+        !philata_collection_repo_record_revision(record_orm, reloaded, "update", error)) {
       if (record_orm != NULL) {
-        philatelist_orm_close(record_orm);
+        philata_orm_close(record_orm);
       }
-      philatelist_collection_free(reloaded);
+      philata_collection_free(reloaded);
       g_free(updated_slug);
       return FALSE;
     }
 
-    philatelist_orm_close(record_orm);
-    philatelist_collection_free(reloaded);
+    philata_orm_close(record_orm);
+    philata_collection_free(reloaded);
   }
 
   g_free(updated_slug);
@@ -315,45 +315,45 @@ philatelist_collection_update(const PhilatelistConfig *config,
 }
 
 gboolean
-philatelist_collection_delete(const PhilatelistConfig *config,
+philata_collection_delete(const PhilataConfig *config,
                               const gchar *slug, gboolean *deleted, GError **error)
 {
-  PhilatelistCollection *existing = NULL;
-  PhilatelistOrm *orm = NULL;
+  PhilataCollection *existing = NULL;
+  PhilataOrm *orm = NULL;
   gboolean ok = FALSE;
 
   g_return_val_if_fail(deleted != NULL, FALSE);
   *deleted = FALSE;
 
-  if (!philatelist_collection_get_by_slug(config, slug, &existing, error)) return FALSE;
+  if (!philata_collection_get_by_slug(config, slug, &existing, error)) return FALSE;
   if (existing == NULL) return TRUE;
 
-  orm = philatelist_orm_open(config, error);
-  if (orm == NULL) { philatelist_collection_free(existing); return FALSE; }
+  orm = philata_orm_open(config, error);
+  if (orm == NULL) { philata_collection_free(existing); return FALSE; }
 
-  if (!philatelist_orm_begin(orm, error)) {
-    philatelist_orm_close(orm); philatelist_collection_free(existing); return FALSE;
+  if (!philata_orm_begin(orm, error)) {
+    philata_orm_close(orm); philata_collection_free(existing); return FALSE;
   }
 
-  ok = philatelist_collection_repo_record_revision(orm, existing, "delete", error);
+  ok = philata_collection_repo_record_revision(orm, existing, "delete", error);
   if (ok)
-    ok = philatelist_collection_repo_delete_stamps_and_tags(orm, existing->id, error);
+    ok = philata_collection_repo_delete_stamps_and_tags(orm, existing->id, error);
   if (ok)
-    ok = philatelist_orm_non_select_succeeded(
-      philatelist_collection_repo_delete_by_id(orm, existing->id, error));
+    ok = philata_orm_non_select_succeeded(
+      philata_collection_repo_delete_by_id(orm, existing->id, error));
   if (ok)
-    ok = philatelist_orm_non_select_succeeded(
-      philatelist_orm_execute_non_select(orm,
+    ok = philata_orm_non_select_succeeded(
+      philata_orm_execute_non_select(orm,
         "DELETE FROM tags WHERE id NOT IN (SELECT DISTINCT tag_id FROM stamp_tags)", error));
 
   if (ok) {
-    ok = philatelist_orm_commit(orm, error);
+    ok = philata_orm_commit(orm, error);
   } else {
-    philatelist_orm_rollback(orm);
+    philata_orm_rollback(orm);
   }
 
-  philatelist_orm_close(orm);
-  philatelist_collection_free(existing);
+  philata_orm_close(orm);
+  philata_collection_free(existing);
   if (!ok) return FALSE;
 
   *deleted = TRUE;
@@ -361,175 +361,175 @@ philatelist_collection_delete(const PhilatelistConfig *config,
 }
 
 GPtrArray *
-philatelist_collection_revision_list(const PhilatelistConfig *config,
+philata_collection_revision_list(const PhilataConfig *config,
                                      const gchar *slug, GError **error)
 {
   gchar *normalized_slug = NULL;
-  PhilatelistOrm *orm = NULL;
+  PhilataOrm *orm = NULL;
   GPtrArray *revisions = NULL;
 
-  if (!philatelist_input_normalize(slug, 128, &normalized_slug, error))
+  if (!philata_input_normalize(slug, 128, &normalized_slug, error))
     return NULL;
 
-  orm = philatelist_orm_open(config, error);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) { g_free(normalized_slug); return NULL; }
 
-  revisions = philatelist_collection_repo_revision_list(orm, normalized_slug, error);
-  philatelist_orm_close(orm);
+  revisions = philata_collection_repo_revision_list(orm, normalized_slug, error);
+  philata_orm_close(orm);
   g_free(normalized_slug);
   return revisions;
 }
 
 gboolean
-philatelist_collection_restore_revision(const PhilatelistConfig *config,
+philata_collection_restore_revision(const PhilataConfig *config,
                                         gint64 revision_id, gboolean *restored, GError **error)
 {
-  PhilatelistOrm *orm = NULL;
-  PhilatelistCollectionRevision *revision = NULL;
-  PhilatelistCollection *current = NULL;
-  PhilatelistCollection *slug_conflict = NULL;
+  PhilataOrm *orm = NULL;
+  PhilataCollectionRevision *revision = NULL;
+  PhilataCollection *current = NULL;
+  PhilataCollection *slug_conflict = NULL;
   gboolean ok = FALSE;
 
   g_return_val_if_fail(restored != NULL, FALSE);
   *restored = FALSE;
 
-  orm = philatelist_orm_open(config, error);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) return FALSE;
 
-  if (!philatelist_collection_repo_get_revision_by_id(orm, revision_id, &revision, error) || revision == NULL) {
-    philatelist_orm_close(orm);
+  if (!philata_collection_repo_get_revision_by_id(orm, revision_id, &revision, error) || revision == NULL) {
+    philata_orm_close(orm);
     return error == NULL || *error == NULL;
   }
 
-  if (!philatelist_collection_get_by_id(config, revision->collection_id, &current, error)) {
-    philatelist_collection_revision_free(revision);
-    philatelist_orm_close(orm);
+  if (!philata_collection_get_by_id(config, revision->collection_id, &current, error)) {
+    philata_collection_revision_free(revision);
+    philata_orm_close(orm);
     return FALSE;
   }
 
   if (current != NULL && g_strcmp0(current->slug, revision->slug) != 0) {
-    if (!philatelist_collection_get_by_slug(config, revision->slug, &slug_conflict, error)) {
-      philatelist_collection_free(current); philatelist_collection_revision_free(revision);
-      philatelist_orm_close(orm); return FALSE;
+    if (!philata_collection_get_by_slug(config, revision->slug, &slug_conflict, error)) {
+      philata_collection_free(current); philata_collection_revision_free(revision);
+      philata_orm_close(orm); return FALSE;
     }
     if (slug_conflict != NULL) {
-      philatelist_collection_free(slug_conflict); philatelist_collection_free(current);
-      philatelist_collection_revision_free(revision); philatelist_orm_close(orm);
-      g_set_error(error, PHILATELIST_COLLECTION_ERROR, PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS,
+      philata_collection_free(slug_conflict); philata_collection_free(current);
+      philata_collection_revision_free(revision); philata_orm_close(orm);
+      g_set_error(error, PHILATA_COLLECTION_ERROR, PHILATA_COLLECTION_ERROR_ALREADY_EXISTS,
                   "collection slug already exists: %s", revision->slug);
       return FALSE;
     }
   }
 
-  if (!philatelist_orm_begin(orm, error)) {
-    philatelist_collection_free(current); philatelist_collection_revision_free(revision);
-    philatelist_orm_close(orm); return FALSE;
+  if (!philata_orm_begin(orm, error)) {
+    philata_collection_free(current); philata_collection_revision_free(revision);
+    philata_orm_close(orm); return FALSE;
   }
 
   if (current != NULL) {
-    ok = philatelist_orm_non_select_succeeded(
-      philatelist_collection_repo_update(orm, current->id, revision->slug, revision->title,
+    ok = philata_orm_non_select_succeeded(
+      philata_collection_repo_update(orm, current->id, revision->slug, revision->title,
                                          revision->description, revision->is_public, error));
   } else {
-    ok = philatelist_collection_repo_create(orm, revision->slug, revision->title,
+    ok = philata_collection_repo_create(orm, revision->slug, revision->title,
                                             revision->description, revision->is_public, NULL, error);
   }
 
-  if (ok) ok = philatelist_orm_commit(orm, error);
-  else philatelist_orm_rollback(orm);
+  if (ok) ok = philata_orm_commit(orm, error);
+  else philata_orm_rollback(orm);
 
-  philatelist_collection_free(current); philatelist_orm_close(orm);
-  if (!ok) { philatelist_collection_revision_free(revision); return FALSE; }
+  philata_collection_free(current); philata_orm_close(orm);
+  if (!ok) { philata_collection_revision_free(revision); return FALSE; }
 
   {
-    PhilatelistCollection *reloaded = NULL; PhilatelistOrm *record_orm = NULL;
-    if (!philatelist_collection_get_by_slug(config, revision->slug, &reloaded, error) || reloaded == NULL) {
-      philatelist_collection_free(reloaded); philatelist_collection_revision_free(revision); return FALSE;
+    PhilataCollection *reloaded = NULL; PhilataOrm *record_orm = NULL;
+    if (!philata_collection_get_by_slug(config, revision->slug, &reloaded, error) || reloaded == NULL) {
+      philata_collection_free(reloaded); philata_collection_revision_free(revision); return FALSE;
     }
-    record_orm = philatelist_orm_open(config, error);
-    if (record_orm == NULL || !philatelist_collection_repo_record_revision(record_orm, reloaded, "restore", error)) {
-      if (record_orm) philatelist_orm_close(record_orm);
-      philatelist_collection_free(reloaded); philatelist_collection_revision_free(revision); return FALSE;
+    record_orm = philata_orm_open(config, error);
+    if (record_orm == NULL || !philata_collection_repo_record_revision(record_orm, reloaded, "restore", error)) {
+      if (record_orm) philata_orm_close(record_orm);
+      philata_collection_free(reloaded); philata_collection_revision_free(revision); return FALSE;
     }
-    philatelist_orm_close(record_orm); philatelist_collection_free(reloaded);
+    philata_orm_close(record_orm); philata_collection_free(reloaded);
   }
 
-  philatelist_collection_revision_free(revision);
+  philata_collection_revision_free(revision);
   *restored = TRUE;
   return TRUE;
 }
 
 GPtrArray *
-philatelist_collection_list_public(const PhilatelistConfig *config, GError **error)
+philata_collection_list_public(const PhilataConfig *config, GError **error)
 {
-  PhilatelistOrm *orm = philatelist_orm_open(config, error);
+  PhilataOrm *orm = philata_orm_open(config, error);
   GPtrArray *collections = NULL;
   if (orm == NULL) return NULL;
-  collections = philatelist_collection_repo_list_public(orm, error);
-  philatelist_orm_close(orm);
+  collections = philata_collection_repo_list_public(orm, error);
+  philata_orm_close(orm);
   return collections;
 }
 
 GPtrArray *
-philatelist_collection_list_all(const PhilatelistConfig *config, GError **error)
+philata_collection_list_all(const PhilataConfig *config, GError **error)
 {
-  PhilatelistOrm *orm = philatelist_orm_open(config, error);
+  PhilataOrm *orm = philata_orm_open(config, error);
   GPtrArray *collections = NULL;
   if (orm == NULL) return NULL;
-  collections = philatelist_collection_repo_list_all(orm, error);
-  philatelist_orm_close(orm);
+  collections = philata_collection_repo_list_all(orm, error);
+  philata_orm_close(orm);
   return collections;
 }
 
 gboolean
-philatelist_collection_get_public_by_slug(const PhilatelistConfig *config,
-                                          const gchar *slug, PhilatelistCollection **collection, GError **error)
+philata_collection_get_public_by_slug(const PhilataConfig *config,
+                                          const gchar *slug, PhilataCollection **collection, GError **error)
 {
   gchar *normalized_slug = NULL;
-  PhilatelistOrm *orm = NULL;
+  PhilataOrm *orm = NULL;
   gboolean ok = FALSE;
 
   g_return_val_if_fail(collection != NULL, FALSE);
   *collection = NULL;
-  if (!philatelist_input_normalize(slug, 128, &normalized_slug, error)) return FALSE;
-  orm = philatelist_orm_open(config, error);
+  if (!philata_input_normalize(slug, 128, &normalized_slug, error)) return FALSE;
+  orm = philata_orm_open(config, error);
   if (orm == NULL) { g_free(normalized_slug); return FALSE; }
-  ok = philatelist_collection_repo_get_by_slug(orm, normalized_slug, TRUE, collection, error);
-  philatelist_orm_close(orm);
+  ok = philata_collection_repo_get_by_slug(orm, normalized_slug, TRUE, collection, error);
+  philata_orm_close(orm);
   g_free(normalized_slug);
   return ok;
 }
 
 gboolean
-philatelist_collection_get_by_slug(const PhilatelistConfig *config,
-                                   const gchar *slug, PhilatelistCollection **collection, GError **error)
+philata_collection_get_by_slug(const PhilataConfig *config,
+                                   const gchar *slug, PhilataCollection **collection, GError **error)
 {
   gchar *normalized_slug = NULL;
-  PhilatelistOrm *orm = NULL;
+  PhilataOrm *orm = NULL;
   gboolean ok = FALSE;
 
   g_return_val_if_fail(collection != NULL, FALSE);
   *collection = NULL;
-  if (!philatelist_input_normalize(slug, 128, &normalized_slug, error)) return FALSE;
-  orm = philatelist_orm_open(config, error);
+  if (!philata_input_normalize(slug, 128, &normalized_slug, error)) return FALSE;
+  orm = philata_orm_open(config, error);
   if (orm == NULL) { g_free(normalized_slug); return FALSE; }
-  ok = philatelist_collection_repo_get_by_slug(orm, normalized_slug, FALSE, collection, error);
-  philatelist_orm_close(orm);
+  ok = philata_collection_repo_get_by_slug(orm, normalized_slug, FALSE, collection, error);
+  philata_orm_close(orm);
   g_free(normalized_slug);
   return ok;
 }
 
 gboolean
-philatelist_collection_get_by_id(const PhilatelistConfig *config,
-                                 gint64 collection_id, PhilatelistCollection **collection, GError **error)
+philata_collection_get_by_id(const PhilataConfig *config,
+                                 gint64 collection_id, PhilataCollection **collection, GError **error)
 {
-  PhilatelistOrm *orm = philatelist_orm_open(config, error);
+  PhilataOrm *orm = philata_orm_open(config, error);
   gboolean ok = FALSE;
 
   g_return_val_if_fail(collection != NULL, FALSE);
   *collection = NULL;
   if (orm == NULL) return FALSE;
-  ok = philatelist_collection_repo_get_by_id(orm, collection_id, collection, error);
-  philatelist_orm_close(orm);
+  ok = philata_collection_repo_get_by_id(orm, collection_id, collection, error);
+  philata_orm_close(orm);
   return ok;
 }

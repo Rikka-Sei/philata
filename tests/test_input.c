@@ -1,6 +1,6 @@
 #include <glib.h>
 
-#include "philatelist/input.h"
+#include "philata/input.h"
 
 static void
 test_normalize_trims_ascii_whitespace(void)
@@ -8,7 +8,7 @@ test_normalize_trims_ascii_whitespace(void)
   gchar *normalized = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_input_normalize("  stamp-001 \n", 32, &normalized, &error));
+  g_assert_true(philata_input_normalize("  stamp-001 \n", 32, &normalized, &error));
   g_assert_no_error(error);
   g_assert_cmpstr(normalized, ==, "stamp-001");
 
@@ -22,8 +22,8 @@ test_normalize_rejects_invalid_utf8(void)
   gchar *normalized = NULL;
   GError *error = NULL;
 
-  g_assert_false(philatelist_input_normalize(invalid_bytes, 32, &normalized, &error));
-  g_assert_error(error, PHILATELIST_INPUT_ERROR, PHILATELIST_INPUT_ERROR_INVALID_UTF8);
+  g_assert_false(philata_input_normalize(invalid_bytes, 32, &normalized, &error));
+  g_assert_error(error, PHILATA_INPUT_ERROR, PHILATA_INPUT_ERROR_INVALID_UTF8);
   g_assert_null(normalized);
 
   g_clear_error(&error);
@@ -35,8 +35,8 @@ test_normalize_enforces_length_limit(void)
   gchar *normalized = NULL;
   GError *error = NULL;
 
-  g_assert_false(philatelist_input_normalize("collection-slug-too-long", 8, &normalized, &error));
-  g_assert_error(error, PHILATELIST_INPUT_ERROR, PHILATELIST_INPUT_ERROR_TOO_LONG);
+  g_assert_false(philata_input_normalize("collection-slug-too-long", 8, &normalized, &error));
+  g_assert_error(error, PHILATA_INPUT_ERROR, PHILATA_INPUT_ERROR_TOO_LONG);
   g_assert_null(normalized);
 
   g_clear_error(&error);
@@ -48,8 +48,8 @@ test_parse_uint64_rejects_non_numeric_input(void)
   guint64 value = 0;
   GError *error = NULL;
 
-  g_assert_false(philatelist_input_parse_uint64("12x", &value, &error));
-  g_assert_error(error, PHILATELIST_INPUT_ERROR, PHILATELIST_INPUT_ERROR_INVALID_INTEGER);
+  g_assert_false(philata_input_parse_uint64("12x", &value, &error));
+  g_assert_error(error, PHILATA_INPUT_ERROR, PHILATA_INPUT_ERROR_INVALID_INTEGER);
 
   g_clear_error(&error);
 }
@@ -60,7 +60,7 @@ test_parse_uint64_accepts_trimmed_numeric_input(void)
   guint64 value = 0;
   GError *error = NULL;
 
-  g_assert_true(philatelist_input_parse_uint64(" 42 ", &value, &error));
+  g_assert_true(philata_input_parse_uint64(" 42 ", &value, &error));
   g_assert_no_error(error);
   g_assert_cmpuint(value, ==, 42);
 }

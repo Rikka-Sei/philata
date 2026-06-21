@@ -1,15 +1,15 @@
-#include "philatelist/config.h"
+#include "philata/config.h"
 
 #include <libconfig.h>
 
 gchar *
-philatelist_config_default_path(void)
+philata_config_default_path(void)
 {
-  return g_strdup("/etc/philatelist/philatelist.conf");
+  return g_strdup("/etc/philata/philata.conf");
 }
 
 static void
-init_template_defaults(PhilatelistConfig *config)
+init_template_defaults(PhilataConfig *config)
 {
   config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
   config->template_prefer_embedded = FALSE;
@@ -20,52 +20,52 @@ init_template_defaults(PhilatelistConfig *config)
 }
 
 static void
-init_limit_defaults(PhilatelistConfig *config)
+init_limit_defaults(PhilataConfig *config)
 {
-  config->limits.request_body_bytes = PHILATELIST_DEFAULT_REQUEST_BODY_BYTES;
-  config->limits.upload_file_bytes = PHILATELIST_DEFAULT_UPLOAD_FILE_BYTES;
-  config->limits.form_field_bytes = PHILATELIST_DEFAULT_FORM_FIELD_BYTES;
-  config->limits.multipart_file_count = PHILATELIST_DEFAULT_MULTIPART_FILE_COUNT;
-  config->limits.comment_rate_capacity = PHILATELIST_DEFAULT_COMMENT_RATE_CAPACITY;
-  config->limits.comment_rate_window_sec = PHILATELIST_DEFAULT_COMMENT_RATE_WINDOW_SEC;
-  config->limits.login_rate_capacity = PHILATELIST_DEFAULT_LOGIN_RATE_CAPACITY;
-  config->limits.login_rate_window_sec = PHILATELIST_DEFAULT_LOGIN_RATE_WINDOW_SEC;
-  config->limits.share_rate_capacity = PHILATELIST_DEFAULT_SHARE_RATE_CAPACITY;
-  config->limits.share_rate_window_sec = PHILATELIST_DEFAULT_SHARE_RATE_WINDOW_SEC;
-  config->limits.search_page_size = PHILATELIST_DEFAULT_SEARCH_PAGE_SIZE;
+  config->limits.request_body_bytes = PHILATA_DEFAULT_REQUEST_BODY_BYTES;
+  config->limits.upload_file_bytes = PHILATA_DEFAULT_UPLOAD_FILE_BYTES;
+  config->limits.form_field_bytes = PHILATA_DEFAULT_FORM_FIELD_BYTES;
+  config->limits.multipart_file_count = PHILATA_DEFAULT_MULTIPART_FILE_COUNT;
+  config->limits.comment_rate_capacity = PHILATA_DEFAULT_COMMENT_RATE_CAPACITY;
+  config->limits.comment_rate_window_sec = PHILATA_DEFAULT_COMMENT_RATE_WINDOW_SEC;
+  config->limits.login_rate_capacity = PHILATA_DEFAULT_LOGIN_RATE_CAPACITY;
+  config->limits.login_rate_window_sec = PHILATA_DEFAULT_LOGIN_RATE_WINDOW_SEC;
+  config->limits.share_rate_capacity = PHILATA_DEFAULT_SHARE_RATE_CAPACITY;
+  config->limits.share_rate_window_sec = PHILATA_DEFAULT_SHARE_RATE_WINDOW_SEC;
+  config->limits.search_page_size = PHILATA_DEFAULT_SEARCH_PAGE_SIZE;
 }
 
 static void
-init_database_defaults(PhilatelistConfig *config)
+init_database_defaults(PhilataConfig *config)
 {
   config->db_pool_size = 10;
 }
 
 static void
-init_logging_defaults(PhilatelistConfig *config)
+init_logging_defaults(PhilataConfig *config)
 {
   /* Remaining fields are zeroed by g_new0: file/syslog off, info level. */
   config->log_to_stdout = TRUE;
 }
 
 static void
-init_image_defaults(PhilatelistConfig *config)
+init_image_defaults(PhilataConfig *config)
 {
-  PhilatelistImageFormat format = PHILATELIST_IMAGE_FORMAT_JPEG;
+  PhilataImageFormat format = PHILATA_IMAGE_FORMAT_JPEG;
 
-  config->http_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilatelistImageFormat));
-  config->gemini_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilatelistImageFormat));
+  config->http_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilataImageFormat));
+  config->gemini_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilataImageFormat));
 
-  format = PHILATELIST_IMAGE_FORMAT_WEBP;
+  format = PHILATA_IMAGE_FORMAT_WEBP;
   g_array_append_val(config->http_thumbnail_formats, format);
-  format = PHILATELIST_IMAGE_FORMAT_JPEG;
+  format = PHILATA_IMAGE_FORMAT_JPEG;
   g_array_append_val(config->http_thumbnail_formats, format);
-  format = PHILATELIST_IMAGE_FORMAT_PNG;
+  format = PHILATA_IMAGE_FORMAT_PNG;
   g_array_append_val(config->http_thumbnail_formats, format);
 
-  format = PHILATELIST_IMAGE_FORMAT_JPEG;
+  format = PHILATA_IMAGE_FORMAT_JPEG;
   g_array_append_val(config->gemini_thumbnail_formats, format);
-  format = PHILATELIST_IMAGE_FORMAT_PNG;
+  format = PHILATA_IMAGE_FORMAT_PNG;
   g_array_append_val(config->gemini_thumbnail_formats, format);
 }
 
@@ -79,8 +79,8 @@ load_required_string(config_t *parser,
 
   if (!config_lookup_string(parser, path, &value) || value == NULL || value[0] == '\0') {
     g_set_error(error,
-                PHILATELIST_CONFIG_ERROR,
-                PHILATELIST_CONFIG_ERROR_MISSING_KEY,
+                PHILATA_CONFIG_ERROR,
+                PHILATA_CONFIG_ERROR_MISSING_KEY,
                 "missing required config key: %s",
                 path);
     return FALSE;
@@ -100,8 +100,8 @@ load_required_port(config_t *parser,
 
   if (!config_lookup_int(parser, path, &value)) {
     g_set_error(error,
-                PHILATELIST_CONFIG_ERROR,
-                PHILATELIST_CONFIG_ERROR_MISSING_KEY,
+                PHILATA_CONFIG_ERROR,
+                PHILATA_CONFIG_ERROR_MISSING_KEY,
                 "missing required config key: %s",
                 path);
     return FALSE;
@@ -109,8 +109,8 @@ load_required_port(config_t *parser,
 
   if (value < 1 || value > 65535) {
     g_set_error(error,
-                PHILATELIST_CONFIG_ERROR,
-                PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                PHILATA_CONFIG_ERROR,
+                PHILATA_CONFIG_ERROR_INVALID_VALUE,
                 "invalid port value for key: %s",
                 path);
     return FALSE;
@@ -150,8 +150,8 @@ load_optional_port(config_t *parser,
 
   if (value < 1 || value > 65535) {
     g_set_error(error,
-                PHILATELIST_CONFIG_ERROR,
-                PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                PHILATA_CONFIG_ERROR,
+                PHILATA_CONFIG_ERROR_INVALID_VALUE,
                 "invalid port value for key: %s",
                 path);
     return FALSE;
@@ -175,8 +175,8 @@ load_optional_positive_int64(config_t *parser,
 
   if (value <= 0) {
     g_set_error(error,
-                PHILATELIST_CONFIG_ERROR,
-                PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                PHILATA_CONFIG_ERROR,
+                PHILATA_CONFIG_ERROR_INVALID_VALUE,
                 "invalid value for key: %s",
                 path);
     return FALSE;
@@ -200,8 +200,8 @@ load_optional_nonnegative_int64(config_t *parser,
 
   if (value < 0) {
     g_set_error(error,
-                PHILATELIST_CONFIG_ERROR,
-                PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                PHILATA_CONFIG_ERROR,
+                PHILATA_CONFIG_ERROR_INVALID_VALUE,
                 "invalid value for key: %s",
                 path);
     return FALSE;
@@ -213,7 +213,7 @@ load_optional_nonnegative_int64(config_t *parser,
 
 static gboolean
 configure_gemini_server(config_t *parser,
-                       PhilatelistConfig *config,
+                       PhilataConfig *config,
                        GError **error)
 {
   gboolean has_gemini_listen = FALSE;
@@ -229,29 +229,29 @@ configure_gemini_server(config_t *parser,
   if (has_gemini_listen || has_gemini_port || has_tls_cert || has_tls_key) {
     if (!has_gemini_listen) {
       g_set_error(error,
-                  PHILATELIST_CONFIG_ERROR,
-                  PHILATELIST_CONFIG_ERROR_MISSING_KEY,
+                  PHILATA_CONFIG_ERROR,
+                  PHILATA_CONFIG_ERROR_MISSING_KEY,
                   "missing required config key: server.gemini_listen");
       return FALSE;
     }
     if (!has_gemini_port) {
       g_set_error(error,
-                  PHILATELIST_CONFIG_ERROR,
-                  PHILATELIST_CONFIG_ERROR_MISSING_KEY,
+                  PHILATA_CONFIG_ERROR,
+                  PHILATA_CONFIG_ERROR_MISSING_KEY,
                   "missing required config key: server.gemini_port");
       return FALSE;
     }
     if (!has_tls_cert) {
       g_set_error(error,
-                  PHILATELIST_CONFIG_ERROR,
-                  PHILATELIST_CONFIG_ERROR_MISSING_KEY,
+                  PHILATA_CONFIG_ERROR,
+                  PHILATA_CONFIG_ERROR_MISSING_KEY,
                   "missing required config key: server.tls_cert_file");
       return FALSE;
     }
     if (!has_tls_key) {
       g_set_error(error,
-                  PHILATELIST_CONFIG_ERROR,
-                  PHILATELIST_CONFIG_ERROR_MISSING_KEY,
+                  PHILATA_CONFIG_ERROR,
+                  PHILATA_CONFIG_ERROR_MISSING_KEY,
                   "missing required config key: server.tls_key_file");
       return FALSE;
     }
@@ -264,13 +264,13 @@ configure_gemini_server(config_t *parser,
 }
 
 GQuark
-philatelist_config_error_quark(void)
+philata_config_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-config-error");
+  return g_quark_from_static_string("philata-config-error");
 }
 
 void
-philatelist_config_free(PhilatelistConfig *config)
+philata_config_free(PhilataConfig *config)
 {
   if (config == NULL) {
     return;
@@ -299,13 +299,13 @@ philatelist_config_free(PhilatelistConfig *config)
 }
 
 gboolean
-philatelist_config_load_file(const gchar *path,
-                             PhilatelistConfig **config_out,
+philata_config_load_file(const gchar *path,
+                             PhilataConfig **config_out,
                              GError **error)
 {
   config_t parser;
   const char *backend = NULL;
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   gboolean ok = FALSE;
 
   g_return_val_if_fail(path != NULL, FALSE);
@@ -316,8 +316,8 @@ philatelist_config_load_file(const gchar *path,
   config_init(&parser);
   if (!config_read_file(&parser, path)) {
     g_set_error(error,
-                PHILATELIST_CONFIG_ERROR,
-                PHILATELIST_CONFIG_ERROR_PARSE,
+                PHILATA_CONFIG_ERROR,
+                PHILATA_CONFIG_ERROR_PARSE,
                 "%s:%d: %s",
                 config_error_file(&parser) != NULL ? config_error_file(&parser) : path,
                 config_error_line(&parser),
@@ -326,7 +326,7 @@ philatelist_config_load_file(const gchar *path,
     return FALSE;
   }
 
-  config = g_new0(PhilatelistConfig, 1);
+  config = g_new0(PhilataConfig, 1);
   init_template_defaults(config);
   init_limit_defaults(config);
   init_database_defaults(config);
@@ -350,25 +350,25 @@ philatelist_config_load_file(const gchar *path,
 
   if (!ok) {
     config_destroy(&parser);
-    philatelist_config_free(config);
+    philata_config_free(config);
     return FALSE;
   }
 
   if (!config_lookup_string(&parser, "database.backend", &backend) || backend == NULL) {
     g_set_error(error,
-                PHILATELIST_CONFIG_ERROR,
-                PHILATELIST_CONFIG_ERROR_MISSING_KEY,
+                PHILATA_CONFIG_ERROR,
+                PHILATA_CONFIG_ERROR_MISSING_KEY,
                 "missing required config key: database.backend");
     config_destroy(&parser);
-    philatelist_config_free(config);
+    philata_config_free(config);
     return FALSE;
   }
 
   if (g_strcmp0(backend, "sqlite") == 0) {
-    config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+    config->db_backend = PHILATA_DB_BACKEND_SQLITE;
     ok = load_required_string(&parser, "database.sqlite_path", &config->sqlite_path, error);
   } else if (g_strcmp0(backend, "mariadb") == 0) {
-    config->db_backend = PHILATELIST_DB_BACKEND_MARIADB;
+    config->db_backend = PHILATA_DB_BACKEND_MARIADB;
     ok = load_required_string(&parser, "database.host", &config->mariadb_host, error) &&
          load_required_port(&parser, "database.port", &config->mariadb_port, error) &&
          load_required_string(&parser, "database.database", &config->mariadb_database, error) &&
@@ -376,8 +376,8 @@ philatelist_config_load_file(const gchar *path,
          load_required_string(&parser, "database.password", &config->mariadb_password, error);
   } else {
     g_set_error(error,
-                PHILATELIST_CONFIG_ERROR,
-                PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                PHILATA_CONFIG_ERROR,
+                PHILATA_CONFIG_ERROR_INVALID_VALUE,
                 "unsupported database backend: %s",
                 backend);
     ok = FALSE;
@@ -409,8 +409,8 @@ philatelist_config_load_file(const gchar *path,
           g_strcmp0(level_value, "info") != 0 &&
           g_strcmp0(level_value, "debug") != 0) {
         g_set_error(error,
-                    PHILATELIST_CONFIG_ERROR,
-                    PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                    PHILATA_CONFIG_ERROR,
+                    PHILATA_CONFIG_ERROR_INVALID_VALUE,
                     "invalid logging.level: %s",
                     level_value);
         ok = FALSE;
@@ -438,8 +438,8 @@ philatelist_config_load_file(const gchar *path,
           config->log_to_syslog = TRUE;
         } else {
           g_set_error(error,
-                      PHILATELIST_CONFIG_ERROR,
-                      PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                      PHILATA_CONFIG_ERROR,
+                      PHILATA_CONFIG_ERROR_INVALID_VALUE,
                       "unsupported logging target: %s",
                       target_name);
           ok = FALSE;
@@ -501,8 +501,8 @@ philatelist_config_load_file(const gchar *path,
     if (config_lookup_int(&parser, "templates.render_cache_entries", &int_value)) {
       if (int_value < 0) {
         g_set_error(error,
-                    PHILATELIST_CONFIG_ERROR,
-                    PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                    PHILATA_CONFIG_ERROR,
+                    PHILATA_CONFIG_ERROR_INVALID_VALUE,
                     "templates.render_cache_entries must be >= 0");
         ok = FALSE;
       } else {
@@ -513,8 +513,8 @@ philatelist_config_load_file(const gchar *path,
     if (ok && config_lookup_int(&parser, "templates.render_cache_ttl_sec", &int_value)) {
       if (int_value < 0) {
         g_set_error(error,
-                    PHILATELIST_CONFIG_ERROR,
-                    PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                    PHILATA_CONFIG_ERROR,
+                    PHILATA_CONFIG_ERROR_INVALID_VALUE,
                     "templates.render_cache_ttl_sec must be >= 0");
         ok = FALSE;
       } else {
@@ -655,22 +655,22 @@ philatelist_config_load_file(const gchar *path,
 
       for (int i = 0; i < length; i++) {
         const char *format_name = config_setting_get_string_elem(http_formats, i);
-        PhilatelistImageFormat format;
+        PhilataImageFormat format;
 
         if (format_name == NULL) {
           continue;
         }
 
         if (g_strcmp0(format_name, "jpg") == 0 || g_strcmp0(format_name, "jpeg") == 0) {
-          format = PHILATELIST_IMAGE_FORMAT_JPEG;
+          format = PHILATA_IMAGE_FORMAT_JPEG;
         } else if (g_strcmp0(format_name, "png") == 0) {
-          format = PHILATELIST_IMAGE_FORMAT_PNG;
+          format = PHILATA_IMAGE_FORMAT_PNG;
         } else if (g_strcmp0(format_name, "webp") == 0) {
-          format = PHILATELIST_IMAGE_FORMAT_WEBP;
+          format = PHILATA_IMAGE_FORMAT_WEBP;
         } else {
           g_set_error(error,
-                      PHILATELIST_CONFIG_ERROR,
-                      PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                      PHILATA_CONFIG_ERROR,
+                      PHILATA_CONFIG_ERROR_INVALID_VALUE,
                       "unsupported image format in images.http_thumbnail_formats: %s",
                       format_name);
           ok = FALSE;
@@ -687,22 +687,22 @@ philatelist_config_load_file(const gchar *path,
 
       for (int i = 0; i < length; i++) {
         const char *format_name = config_setting_get_string_elem(gemini_formats, i);
-        PhilatelistImageFormat format;
+        PhilataImageFormat format;
 
         if (format_name == NULL) {
           continue;
         }
 
         if (g_strcmp0(format_name, "jpg") == 0 || g_strcmp0(format_name, "jpeg") == 0) {
-          format = PHILATELIST_IMAGE_FORMAT_JPEG;
+          format = PHILATA_IMAGE_FORMAT_JPEG;
         } else if (g_strcmp0(format_name, "png") == 0) {
-          format = PHILATELIST_IMAGE_FORMAT_PNG;
+          format = PHILATA_IMAGE_FORMAT_PNG;
         } else if (g_strcmp0(format_name, "webp") == 0) {
-          format = PHILATELIST_IMAGE_FORMAT_WEBP;
+          format = PHILATA_IMAGE_FORMAT_WEBP;
         } else {
           g_set_error(error,
-                      PHILATELIST_CONFIG_ERROR,
-                      PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                      PHILATA_CONFIG_ERROR,
+                      PHILATA_CONFIG_ERROR_INVALID_VALUE,
                       "unsupported image format in images.gemini_thumbnail_formats: %s",
                       format_name);
           ok = FALSE;
@@ -726,7 +726,7 @@ philatelist_config_load_file(const gchar *path,
   config_destroy(&parser);
 
   if (!ok) {
-    philatelist_config_free(config);
+    philata_config_free(config);
     return FALSE;
   }
 

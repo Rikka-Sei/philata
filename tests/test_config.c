@@ -5,9 +5,9 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/config.h"
-#include "philatelist/gemini_server.h"
-#include "philatelist/http_server.h"
+#include "philata/config.h"
+#include "philata/gemini_server.h"
+#include "philata/http_server.h"
 
 static const gchar kTestSelfSignedGeminiCertPem[] =
 "-----BEGIN CERTIFICATE-----\n"
@@ -157,15 +157,15 @@ pick_next_available_port(guint *port)
   return FALSE;
 }
 
-static PhilatelistHttpServer *
-start_http_server_with_retry(PhilatelistConfig *config,
+static PhilataHttpServer *
+start_http_server_with_retry(PhilataConfig *config,
                              GError **error,
                              guint attempts)
 {
-  PhilatelistHttpServer *server = NULL;
+  PhilataHttpServer *server = NULL;
 
   for (guint i = 0; i < attempts; i++) {
-    server = philatelist_http_server_start(config, error);
+    server = philata_http_server_start(config, error);
     if (server != NULL) {
       return server;
     }
@@ -178,8 +178,8 @@ start_http_server_with_retry(PhilatelistConfig *config,
     g_clear_error(error);
     if (!pick_next_available_port(&config->http_port)) {
       g_set_error(error,
-                  PHILATELIST_CONFIG_ERROR,
-                  PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                  PHILATA_CONFIG_ERROR,
+                  PHILATA_CONFIG_ERROR_INVALID_VALUE,
                   "no available TCP port found for HTTP server");
       return NULL;
     }
@@ -188,15 +188,15 @@ start_http_server_with_retry(PhilatelistConfig *config,
   return NULL;
 }
 
-static PhilatelistGeminiServer *
-start_gemini_server_with_retry(PhilatelistConfig *config,
+static PhilataGeminiServer *
+start_gemini_server_with_retry(PhilataConfig *config,
                                GError **error,
                                guint attempts)
 {
-  PhilatelistGeminiServer *server = NULL;
+  PhilataGeminiServer *server = NULL;
 
   for (guint i = 0; i < attempts; i++) {
-    server = philatelist_gemini_server_start(config, error);
+    server = philata_gemini_server_start(config, error);
     if (server != NULL) {
       return server;
     }
@@ -210,8 +210,8 @@ start_gemini_server_with_retry(PhilatelistConfig *config,
     g_clear_error(error);
     if (!pick_next_available_port(&config->gemini_port)) {
       g_set_error(error,
-                  PHILATELIST_CONFIG_ERROR,
-                  PHILATELIST_CONFIG_ERROR_INVALID_VALUE,
+                  PHILATA_CONFIG_ERROR,
+                  PHILATA_CONFIG_ERROR_INVALID_VALUE,
                   "no available TCP port found for Gemini server");
       return NULL;
     }
@@ -324,7 +324,7 @@ static gchar *
 write_temp_config(const gchar *contents)
 {
   gchar *path = NULL;
-  gint fd = g_file_open_tmp("philatelist-config-XXXXXX.conf", &path, NULL);
+  gint fd = g_file_open_tmp("philata-config-XXXXXX.conf", &path, NULL);
 
   g_assert_cmpint(fd, >=, 0);
   g_assert_cmpint(close(fd), ==, 0);
@@ -347,15 +347,15 @@ test_loads_valid_sqlite_config(void)
     "};\n"
     "database: {\n"
     "  backend = \"sqlite\";\n"
-    "  sqlite_path = \"./var/philatelist.db\";\n"
+    "  sqlite_path = \"./var/philata.db\";\n"
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
     "  storage_root_dir = \"./var/storage\";\n"
     "};\n"
     "templates: {\n"
-    "  user_override_dir = \"/var/lib/philatelist/user-templates\";\n"
-    "  system_dirs = (\"/etc/philatelist/templates\", \"/var/lib/philatelist/site/templates\");\n"
+    "  user_override_dir = \"/var/lib/philata/user-templates\";\n"
+    "  system_dirs = (\"/etc/philata/templates\", \"/var/lib/philata/site/templates\");\n"
     "  prefer_embedded = false;\n"
     "  compiled_cache_enabled = true;\n"
     "  render_cache_enabled = true;\n"
@@ -363,27 +363,27 @@ test_loads_valid_sqlite_config(void)
     "  render_cache_ttl_sec = 45;\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_config_load_file(path, &config, &error));
+  g_assert_true(philata_config_load_file(path, &config, &error));
   g_assert_no_error(error);
   g_assert_nonnull(config);
   g_assert_cmpstr(config->http_listen, ==, "127.0.0.1");
   g_assert_cmpuint(config->http_port, ==, 8080);
-  g_assert_cmpint(config->db_backend, ==, PHILATELIST_DB_BACKEND_SQLITE);
-  g_assert_cmpstr(config->sqlite_path, ==, "./var/philatelist.db");
+  g_assert_cmpint(config->db_backend, ==, PHILATA_DB_BACKEND_SQLITE);
+  g_assert_cmpstr(config->sqlite_path, ==, "./var/philata.db");
   g_assert_cmpstr(config->migration_dir, ==, "./migrations");
   g_assert_cmpstr(config->storage_root_dir, ==, "./var/storage");
-  g_assert_cmpstr(config->template_user_override_dir, ==, "/var/lib/philatelist/user-templates");
+  g_assert_cmpstr(config->template_user_override_dir, ==, "/var/lib/philata/user-templates");
   g_assert_nonnull(config->template_system_dirs);
   g_assert_cmpuint(config->template_system_dirs->len, ==, 2);
-  g_assert_cmpstr(g_ptr_array_index(config->template_system_dirs, 0), ==, "/etc/philatelist/templates");
-  g_assert_cmpstr(g_ptr_array_index(config->template_system_dirs, 1), ==, "/var/lib/philatelist/site/templates");
+  g_assert_cmpstr(g_ptr_array_index(config->template_system_dirs, 0), ==, "/etc/philata/templates");
+  g_assert_cmpstr(g_ptr_array_index(config->template_system_dirs, 1), ==, "/var/lib/philata/site/templates");
   g_assert_cmpuint(config->template_render_cache_entries, ==, 128);
   g_assert_cmpuint(config->template_render_cache_ttl_sec, ==, 45);
 
-  philatelist_config_free(config);
+  philata_config_free(config);
   g_assert_cmpint(g_unlink(path), ==, 0);
   g_free(path);
 }
@@ -404,8 +404,8 @@ test_loads_valid_mariadb_config(void)
     "  backend = \"mariadb\";\n"
     "  host = \"127.0.0.1\";\n"
     "  port = 3306;\n"
-    "  database = \"philatelist\";\n"
-    "  user = \"philatelist\";\n"
+    "  database = \"philata\";\n"
+    "  user = \"philata\";\n"
     "  password = \"secret\";\n"
     "};\n"
     "paths: {\n"
@@ -413,19 +413,19 @@ test_loads_valid_mariadb_config(void)
     "  storage_root_dir = \"./var/storage\";\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_config_load_file(path, &config, &error));
+  g_assert_true(philata_config_load_file(path, &config, &error));
   g_assert_no_error(error);
   g_assert_nonnull(config);
-  g_assert_cmpint(config->db_backend, ==, PHILATELIST_DB_BACKEND_MARIADB);
+  g_assert_cmpint(config->db_backend, ==, PHILATA_DB_BACKEND_MARIADB);
   g_assert_cmpstr(config->mariadb_host, ==, "127.0.0.1");
   g_assert_cmpuint(config->mariadb_port, ==, 3306);
-  g_assert_cmpstr(config->mariadb_database, ==, "philatelist");
-  g_assert_cmpstr(config->mariadb_user, ==, "philatelist");
+  g_assert_cmpstr(config->mariadb_database, ==, "philata");
+  g_assert_cmpstr(config->mariadb_user, ==, "philata");
 
-  philatelist_config_free(config);
+  philata_config_free(config);
   g_assert_cmpint(g_unlink(path), ==, 0);
   g_free(path);
 }
@@ -442,11 +442,11 @@ test_rejects_missing_required_keys(void)
     "  backend = \"sqlite\";\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
-  g_assert_false(philatelist_config_load_file(path, &config, &error));
-  g_assert_error(error, PHILATELIST_CONFIG_ERROR, PHILATELIST_CONFIG_ERROR_MISSING_KEY);
+  g_assert_false(philata_config_load_file(path, &config, &error));
+  g_assert_error(error, PHILATA_CONFIG_ERROR, PHILATA_CONFIG_ERROR_MISSING_KEY);
   g_assert_null(config);
 
   g_clear_error(&error);
@@ -468,17 +468,17 @@ test_applies_template_defaults_when_section_missing(void)
     "};\n"
     "database: {\n"
     "  backend = \"sqlite\";\n"
-    "  sqlite_path = \"./var/philatelist.db\";\n"
+    "  sqlite_path = \"./var/philata.db\";\n"
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
     "  storage_root_dir = \"./var/storage\";\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_config_load_file(path, &config, &error));
+  g_assert_true(philata_config_load_file(path, &config, &error));
   g_assert_no_error(error);
   g_assert_nonnull(config);
   g_assert_null(config->template_user_override_dir);
@@ -490,7 +490,7 @@ test_applies_template_defaults_when_section_missing(void)
   g_assert_cmpuint(config->template_render_cache_entries, ==, 256);
   g_assert_cmpuint(config->template_render_cache_ttl_sec, ==, 60);
 
-  philatelist_config_free(config);
+  philata_config_free(config);
   g_assert_cmpint(g_unlink(path), ==, 0);
   g_free(path);
 }
@@ -505,16 +505,16 @@ test_loads_without_gemini_section(void)
     "};\n"
     "database: {\n"
     "  backend = \"sqlite\";\n"
-    "  sqlite_path = \"./var/philatelist.db\";\n"
+    "  sqlite_path = \"./var/philata.db\";\n"
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
     "  storage_root_dir = \"./var/storage\";\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
-  g_assert_true(philatelist_config_load_file(path, &config, &error));
+  g_assert_true(philata_config_load_file(path, &config, &error));
   g_assert_no_error(error);
   g_assert_nonnull(config);
   g_assert_cmpstr(config->http_listen, ==, "127.0.0.1");
@@ -525,7 +525,7 @@ test_loads_without_gemini_section(void)
   g_assert_null(config->tls_cert_file);
   g_assert_null(config->tls_key_file);
 
-  philatelist_config_free(config);
+  philata_config_free(config);
   g_assert_cmpint(g_unlink(path), ==, 0);
   g_free(path);
 }
@@ -539,14 +539,14 @@ test_app_starts_without_gemini_config(void)
   gchar *migration_dir = NULL;
   gchar *config_contents = NULL;
   gchar *config_path = NULL;
-  PhilatelistConfig *config = NULL;
-  PhilatelistHttpServer *http_server = NULL;
+  PhilataConfig *config = NULL;
+  PhilataHttpServer *http_server = NULL;
   GError *error = NULL;
   guint http_port = 0;
   guint gemini_port = 0;
   const gchar *skip_reason = NULL;
 
-  work_dir = g_dir_make_tmp("philatelist-app-test-XXXXXX", NULL);
+  work_dir = g_dir_make_tmp("philata-app-test-XXXXXX", NULL);
   g_assert_nonnull(work_dir);
   db_path = g_build_filename(work_dir, "app.db", NULL);
   storage_root_dir = g_build_filename(work_dir, "storage", NULL);
@@ -565,7 +565,7 @@ test_app_starts_without_gemini_config(void)
   config_path = write_temp_config(config_contents);
   g_free(config_contents);
 
-  g_assert_true(philatelist_config_load_file(config_path, &config, &error));
+  g_assert_true(philata_config_load_file(config_path, &config, &error));
   g_assert_no_error(error);
   g_assert_nonnull(config);
   g_assert_false(config->gemini_enabled);
@@ -593,10 +593,10 @@ test_app_starts_without_gemini_config(void)
 
   if (skip_reason != NULL) {
     if (http_server != NULL) {
-      philatelist_http_server_stop(http_server);
+      philata_http_server_stop(http_server);
       http_server = NULL;
     }
-    philatelist_config_free(config);
+    philata_config_free(config);
     cleanup_path_if_exists(config_path);
     cleanup_path_if_exists(db_path);
     cleanup_directory_if_empty(storage_root_dir);
@@ -616,8 +616,8 @@ test_app_starts_without_gemini_config(void)
     g_assert_not_reached();
   }
 
-  philatelist_http_server_stop(http_server);
-  philatelist_config_free(config);
+  philata_http_server_stop(http_server);
+  philata_config_free(config);
 
   cleanup_path_if_exists(config_path);
   cleanup_path_if_exists(db_path);
@@ -641,15 +641,15 @@ test_app_starts_with_full_gemini_config(void)
   gchar *config_path = NULL;
   gchar *cert_path = NULL;
   gchar *key_path = NULL;
-  PhilatelistConfig *config = NULL;
-  PhilatelistHttpServer *http_server = NULL;
-  PhilatelistGeminiServer *gemini_server = NULL;
+  PhilataConfig *config = NULL;
+  PhilataHttpServer *http_server = NULL;
+  PhilataGeminiServer *gemini_server = NULL;
   GError *error = NULL;
   guint http_port = 0;
   guint gemini_port = 0;
   const gchar *skip_reason = NULL;
 
-  work_dir = g_dir_make_tmp("philatelist-app-test-XXXXXX", NULL);
+  work_dir = g_dir_make_tmp("philata-app-test-XXXXXX", NULL);
   g_assert_nonnull(work_dir);
   db_path = g_build_filename(work_dir, "app-with-gemini.db", NULL);
   storage_root_dir = g_build_filename(work_dir, "storage", NULL);
@@ -657,8 +657,8 @@ test_app_starts_with_full_gemini_config(void)
   g_assert_true(g_mkdir_with_parents(storage_root_dir, 0700) == 0);
 
   g_assert_true(choose_distinct_ports(&http_port, &gemini_port));
-  cert_path = g_build_filename(work_dir, "philatelist-gemini-cert.pem", NULL);
-  key_path = g_build_filename(work_dir, "philatelist-gemini-key.pem", NULL);
+  cert_path = g_build_filename(work_dir, "philata-gemini-cert.pem", NULL);
+  key_path = g_build_filename(work_dir, "philata-gemini-key.pem", NULL);
   g_assert_true(g_file_set_contents(cert_path, kTestSelfSignedGeminiCertPem, -1, NULL));
   g_assert_true(g_file_set_contents(key_path, kTestSelfSignedGeminiKeyPem, -1, NULL));
 
@@ -673,7 +673,7 @@ test_app_starts_with_full_gemini_config(void)
   config_path = write_temp_config(config_contents);
   g_free(config_contents);
 
-  g_assert_true(philatelist_config_load_file(config_path, &config, &error));
+  g_assert_true(philata_config_load_file(config_path, &config, &error));
   g_assert_no_error(error);
   g_assert_nonnull(config);
   g_assert_true(config->gemini_enabled);
@@ -697,11 +697,11 @@ test_app_starts_with_full_gemini_config(void)
   }
   if (skip_reason != NULL) {
     if (http_server != NULL) {
-      philatelist_http_server_stop(http_server);
+      philata_http_server_stop(http_server);
       http_server = NULL;
     }
     if (config != NULL) {
-      philatelist_config_free(config);
+      philata_config_free(config);
     }
     cleanup_path_if_exists(config_path);
     cleanup_path_if_exists(cert_path);
@@ -740,15 +740,15 @@ test_app_starts_with_full_gemini_config(void)
   }
   if (skip_reason != NULL) {
     if (gemini_server != NULL) {
-      philatelist_gemini_server_stop(gemini_server);
+      philata_gemini_server_stop(gemini_server);
       gemini_server = NULL;
     }
     if (http_server != NULL) {
-      philatelist_http_server_stop(http_server);
+      philata_http_server_stop(http_server);
       http_server = NULL;
     }
     if (config != NULL) {
-      philatelist_config_free(config);
+      philata_config_free(config);
     }
     cleanup_path_if_exists(config_path);
     cleanup_path_if_exists(cert_path);
@@ -774,9 +774,9 @@ test_app_starts_with_full_gemini_config(void)
   g_assert_cmpstr(config->tls_cert_file, ==, cert_path);
   g_assert_cmpstr(config->tls_key_file, ==, key_path);
 
-  philatelist_gemini_server_stop(gemini_server);
-  philatelist_http_server_stop(http_server);
-  philatelist_config_free(config);
+  philata_gemini_server_stop(gemini_server);
+  philata_http_server_stop(http_server);
+  philata_config_free(config);
 
   cleanup_path_if_exists(config_path);
   cleanup_path_if_exists(cert_path);
@@ -803,7 +803,7 @@ test_loads_limits_overrides(void)
     "};\n"
     "database: {\n"
     "  backend = \"sqlite\";\n"
-    "  sqlite_path = \"./var/philatelist.db\";\n"
+    "  sqlite_path = \"./var/philata.db\";\n"
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
@@ -823,11 +823,11 @@ test_loads_limits_overrides(void)
     "  search_page_size = 12;\n"
     "};\n";
   gchar *path = NULL;
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
   path = write_temp_config(contents);
-  g_assert_true(philatelist_config_load_file(path, &config, &error));
+  g_assert_true(philata_config_load_file(path, &config, &error));
   g_assert_no_error(error);
   g_assert_nonnull(config);
   g_assert_cmpuint(config->limits.request_body_bytes, ==, 123);
@@ -842,7 +842,7 @@ test_loads_limits_overrides(void)
   g_assert_cmpuint(config->limits.share_rate_window_sec, ==, 20);
   g_assert_cmpuint(config->limits.search_page_size, ==, 12);
 
-  philatelist_config_free(config);
+  philata_config_free(config);
   g_assert_cmpint(g_unlink(path), ==, 0);
   g_free(path);
 }
@@ -857,7 +857,7 @@ test_rejects_invalid_limits_values(void)
     "};\n"
     "database: {\n"
     "  backend = \"sqlite\";\n"
-    "  sqlite_path = \"./var/philatelist.db\";\n"
+    "  sqlite_path = \"./var/philata.db\";\n"
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
@@ -867,11 +867,11 @@ test_rejects_invalid_limits_values(void)
     "  request_body_bytes = 0;\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
-  g_assert_false(philatelist_config_load_file(path, &config, &error));
-  g_assert_error(error, PHILATELIST_CONFIG_ERROR, PHILATELIST_CONFIG_ERROR_INVALID_VALUE);
+  g_assert_false(philata_config_load_file(path, &config, &error));
+  g_assert_error(error, PHILATA_CONFIG_ERROR, PHILATA_CONFIG_ERROR_INVALID_VALUE);
   g_assert_null(config);
 
   g_clear_error(&error);
@@ -891,18 +891,18 @@ test_rejects_partial_gemini_configuration(void)
     "};\n"
     "database: {\n"
     "  backend = \"sqlite\";\n"
-    "  sqlite_path = \"./var/philatelist.db\";\n"
+    "  sqlite_path = \"./var/philata.db\";\n"
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
     "  storage_root_dir = \"./var/storage\";\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
-  g_assert_false(philatelist_config_load_file(path, &config, &error));
-  g_assert_error(error, PHILATELIST_CONFIG_ERROR, PHILATELIST_CONFIG_ERROR_MISSING_KEY);
+  g_assert_false(philata_config_load_file(path, &config, &error));
+  g_assert_error(error, PHILATA_CONFIG_ERROR, PHILATA_CONFIG_ERROR_MISSING_KEY);
   g_assert_null(config);
   g_assert_nonnull(error);
   g_assert_cmpstr(error->message, ==, "missing required config key: server.tls_cert_file");
@@ -922,7 +922,7 @@ test_loads_logging_config(void)
     "};\n"
     "database: {\n"
     "  backend = \"sqlite\";\n"
-    "  sqlite_path = \"./var/philatelist.db\";\n"
+    "  sqlite_path = \"./var/philata.db\";\n"
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
@@ -931,23 +931,23 @@ test_loads_logging_config(void)
     "logging: {\n"
     "  level = \"debug\";\n"
     "  targets = [ \"stdout\", \"file\" ];\n"
-    "  file = \"/var/log/philatelist/app.log\";\n"
+    "  file = \"/var/log/philata/app.log\";\n"
     "  syslog_facility = \"daemon\";\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_config_load_file(path, &config, &error));
+  g_assert_true(philata_config_load_file(path, &config, &error));
   g_assert_no_error(error);
   g_assert_cmpstr(config->log_level, ==, "debug");
   g_assert_true(config->log_to_stdout);
   g_assert_true(config->log_to_file);
   g_assert_false(config->log_to_syslog);
-  g_assert_cmpstr(config->log_file, ==, "/var/log/philatelist/app.log");
+  g_assert_cmpstr(config->log_file, ==, "/var/log/philata/app.log");
   g_assert_cmpstr(config->log_syslog_facility, ==, "daemon");
 
-  philatelist_config_free(config);
+  philata_config_free(config);
   g_assert_cmpint(g_unlink(path), ==, 0);
   g_free(path);
 }
@@ -962,24 +962,24 @@ test_logging_defaults_when_section_missing(void)
     "};\n"
     "database: {\n"
     "  backend = \"sqlite\";\n"
-    "  sqlite_path = \"./var/philatelist.db\";\n"
+    "  sqlite_path = \"./var/philata.db\";\n"
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
     "  storage_root_dir = \"./var/storage\";\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_config_load_file(path, &config, &error));
+  g_assert_true(philata_config_load_file(path, &config, &error));
   g_assert_no_error(error);
   g_assert_null(config->log_level);
   g_assert_true(config->log_to_stdout);
   g_assert_false(config->log_to_file);
   g_assert_false(config->log_to_syslog);
 
-  philatelist_config_free(config);
+  philata_config_free(config);
   g_assert_cmpint(g_unlink(path), ==, 0);
   g_free(path);
 }
@@ -987,9 +987,9 @@ test_logging_defaults_when_section_missing(void)
 static void
 test_default_config_path_uses_conf_suffix(void)
 {
-  gchar *path = philatelist_config_default_path();
+  gchar *path = philata_config_default_path();
 
-  g_assert_cmpstr(path, ==, "/etc/philatelist/philatelist.conf");
+  g_assert_cmpstr(path, ==, "/etc/philata/philata.conf");
   g_free(path);
 }
 

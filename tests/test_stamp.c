@@ -1,17 +1,17 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/collection.h"
-#include "philatelist/migrate.h"
-#include "philatelist/stamp.h"
+#include "philata/collection.h"
+#include "philata/migrate.h"
+#include "philata/stamp.h"
 
 static void
-init_sqlite_config(PhilatelistConfig *config,
+init_sqlite_config(PhilataConfig *config,
                    const gchar *db_path,
                    const gchar *migration_dir)
 {
   memset(config, 0, sizeof(*config));
-  config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config->db_backend = PHILATA_DB_BACKEND_SQLITE;
   config->sqlite_path = g_strdup(db_path);
   config->migration_dir = g_strdup(migration_dir);
   config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
@@ -22,7 +22,7 @@ init_sqlite_config(PhilatelistConfig *config,
 }
 
 static void
-clear_inline_config(PhilatelistConfig *config)
+clear_inline_config(PhilataConfig *config)
 {
   g_free(config->sqlite_path);
   g_free(config->migration_dir);
@@ -43,9 +43,9 @@ project_migrations_dir(void)
 static void
 test_create_stamp_and_list_for_collection(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-stamp-list.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-stamp-list.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   GPtrArray *stamps = NULL;
   gint64 collection_id = 0;
   gint64 stamp_id = 0;
@@ -53,9 +53,9 @@ test_create_stamp_and_list_for_collection(void)
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(&config,
+  g_assert_true(philata_collection_create(&config,
                                               "china-1897",
                                               "China 1897",
                                               "Public collection",
@@ -64,7 +64,7 @@ test_create_stamp_and_list_for_collection(void)
                                               &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_stamp_create(&config,
+  g_assert_true(philata_stamp_create(&config,
                                          collection_id,
                                          "Red Revenue",
                                          "Classic overprint issue",
@@ -74,11 +74,11 @@ test_create_stamp_and_list_for_collection(void)
   g_assert_no_error(error);
   g_assert_cmpint(stamp_id > 0, ==, 1);
 
-  stamps = philatelist_stamp_list_for_collection(&config, collection_id, &error);
+  stamps = philata_stamp_list_for_collection(&config, collection_id, &error);
   g_assert_no_error(error);
   g_assert_nonnull(stamps);
   g_assert_cmpuint(stamps->len, ==, 1);
-  g_assert_cmpstr(((PhilatelistStamp *) g_ptr_array_index(stamps, 0))->title, ==, "Red Revenue");
+  g_assert_cmpstr(((PhilataStamp *) g_ptr_array_index(stamps, 0))->title, ==, "Red Revenue");
   g_ptr_array_unref(stamps);
 
   clear_inline_config(&config);
@@ -90,21 +90,21 @@ test_create_stamp_and_list_for_collection(void)
 static void
 test_get_public_stamp_by_id_respects_collection_visibility(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-stamp-public.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-stamp-public.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gint64 public_collection_id = 0;
   gint64 private_collection_id = 0;
   gint64 public_stamp_id = 0;
   gint64 private_stamp_id = 0;
-  PhilatelistStamp *stamp = NULL;
+  PhilataStamp *stamp = NULL;
   GError *error = NULL;
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(&config,
+  g_assert_true(philata_collection_create(&config,
                                               "china-1897",
                                               "China 1897",
                                               "Public collection",
@@ -112,7 +112,7 @@ test_get_public_stamp_by_id_respects_collection_visibility(void)
                                               &public_collection_id,
                                               &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(&config,
+  g_assert_true(philata_collection_create(&config,
                                               "private-album",
                                               "Private Album",
                                               "Private collection",
@@ -120,7 +120,7 @@ test_get_public_stamp_by_id_respects_collection_visibility(void)
                                               &private_collection_id,
                                               &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_stamp_create(&config,
+  g_assert_true(philata_stamp_create(&config,
                                          public_collection_id,
                                          "Red Revenue",
                                          "Classic overprint issue",
@@ -128,7 +128,7 @@ test_get_public_stamp_by_id_respects_collection_visibility(void)
                                          &public_stamp_id,
                                          &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_stamp_create(&config,
+  g_assert_true(philata_stamp_create(&config,
                                          private_collection_id,
                                          "Private Stamp",
                                          "Not public",
@@ -137,14 +137,14 @@ test_get_public_stamp_by_id_respects_collection_visibility(void)
                                          &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_stamp_get_public_by_id(&config, public_stamp_id, &stamp, &error));
+  g_assert_true(philata_stamp_get_public_by_id(&config, public_stamp_id, &stamp, &error));
   g_assert_no_error(error);
   g_assert_nonnull(stamp);
   g_assert_cmpstr(stamp->title, ==, "Red Revenue");
-  philatelist_stamp_free(stamp);
+  philata_stamp_free(stamp);
 
   stamp = NULL;
-  g_assert_true(philatelist_stamp_get_public_by_id(&config, private_stamp_id, &stamp, &error));
+  g_assert_true(philata_stamp_get_public_by_id(&config, private_stamp_id, &stamp, &error));
   g_assert_no_error(error);
   g_assert_null(stamp);
 
@@ -157,27 +157,27 @@ test_get_public_stamp_by_id_respects_collection_visibility(void)
 static void
 test_rejects_missing_collection_and_invalid_title(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-stamp-invalid.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-stamp-invalid.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   GError *error = NULL;
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
 
-  g_assert_false(philatelist_stamp_create(&config,
+  g_assert_false(philata_stamp_create(&config,
                                           999,
                                           "Ghost Stamp",
                                           "",
                                           "",
                                           NULL,
                                           &error));
-  g_assert_error(error, PHILATELIST_STAMP_ERROR, PHILATELIST_STAMP_ERROR_COLLECTION_NOT_FOUND);
+  g_assert_error(error, PHILATA_STAMP_ERROR, PHILATA_STAMP_ERROR_COLLECTION_NOT_FOUND);
   g_clear_error(&error);
 
-  g_assert_true(philatelist_collection_create(&config,
+  g_assert_true(philata_collection_create(&config,
                                               "china-1897",
                                               "China 1897",
                                               "Public collection",
@@ -185,14 +185,14 @@ test_rejects_missing_collection_and_invalid_title(void)
                                               NULL,
                                               &error));
   g_assert_no_error(error);
-  g_assert_false(philatelist_stamp_create(&config,
+  g_assert_false(philata_stamp_create(&config,
                                           1,
                                           "   ",
                                           "",
                                           "",
                                           NULL,
                                           &error));
-  g_assert_error(error, PHILATELIST_STAMP_ERROR, PHILATELIST_STAMP_ERROR_INVALID_TITLE);
+  g_assert_error(error, PHILATA_STAMP_ERROR, PHILATA_STAMP_ERROR_INVALID_TITLE);
   g_clear_error(&error);
 
   clear_inline_config(&config);
@@ -204,9 +204,9 @@ test_rejects_missing_collection_and_invalid_title(void)
 static void
 test_image_visibility_reflects_collection(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-stamp-visibility.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-stamp-visibility.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gint64 public_collection_id = 0;
   gint64 private_collection_id = 0;
   gboolean found = FALSE;
@@ -216,22 +216,22 @@ test_image_visibility_reflects_collection(void)
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(&config, "china-1897", "China 1897",
+  g_assert_true(philata_collection_create(&config, "china-1897", "China 1897",
                                               "Public", TRUE, &public_collection_id, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(&config, "private-album", "Private Album",
+  g_assert_true(philata_collection_create(&config, "private-album", "Private Album",
                                               "Private", FALSE, &private_collection_id, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_stamp_create(&config, public_collection_id, "Public Stamp",
+  g_assert_true(philata_stamp_create(&config, public_collection_id, "Public Stamp",
                                          "", "images/2024/01/pub.jpg", NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_stamp_create(&config, private_collection_id, "Private Stamp",
+  g_assert_true(philata_stamp_create(&config, private_collection_id, "Private Stamp",
                                          "", "images/2024/01/priv.jpg", NULL, &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_stamp_image_visibility(&config, "images/2024/01/pub.jpg",
+  g_assert_true(philata_stamp_image_visibility(&config, "images/2024/01/pub.jpg",
                                                    &found, &is_public, &owner_collection_id, &error));
   g_assert_no_error(error);
   g_assert_true(found);
@@ -241,7 +241,7 @@ test_image_visibility_reflects_collection(void)
   found = FALSE;
   is_public = TRUE;
   owner_collection_id = 0;
-  g_assert_true(philatelist_stamp_image_visibility(&config, "images/2024/01/priv.jpg",
+  g_assert_true(philata_stamp_image_visibility(&config, "images/2024/01/priv.jpg",
                                                    &found, &is_public, &owner_collection_id, &error));
   g_assert_no_error(error);
   g_assert_true(found);
@@ -249,7 +249,7 @@ test_image_visibility_reflects_collection(void)
   g_assert_cmpint(owner_collection_id, ==, private_collection_id);
 
   found = TRUE;
-  g_assert_true(philatelist_stamp_image_visibility(&config, "images/2024/01/missing.jpg",
+  g_assert_true(philata_stamp_image_visibility(&config, "images/2024/01/missing.jpg",
                                                    &found, &is_public, &owner_collection_id, &error));
   g_assert_no_error(error);
   g_assert_false(found);
@@ -263,23 +263,23 @@ test_image_visibility_reflects_collection(void)
 static void
 test_set_and_get_stamp_exif(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-stamp-exif.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-stamp-exif.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gint64 collection_id = 0;
   gint64 stamp_id = 0;
-  PhilatelistStamp *stamp = NULL;
-  PhilatelistExif exif;
+  PhilataStamp *stamp = NULL;
+  PhilataExif exif;
   GError *error = NULL;
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(&config, "exif-album", "EXIF Album",
+  g_assert_true(philata_collection_create(&config, "exif-album", "EXIF Album",
                                               "", TRUE, &collection_id, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_stamp_create(&config, collection_id, "Stamp",
+  g_assert_true(philata_stamp_create(&config, collection_id, "Stamp",
                                          "desc", "img.jpg", &stamp_id, &error));
   g_assert_no_error(error);
 
@@ -290,10 +290,10 @@ test_set_and_get_stamp_exif(void)
   exif.camera_model = (gchar *) "EOS R5";
   exif.gps_latitude = (gchar *) "31/1, 14/1, 0/1";
   exif.gps_longitude = (gchar *) "121/1, 28/1, 0/1";
-  g_assert_true(philatelist_stamp_set_exif(&config, stamp_id, &exif, &error));
+  g_assert_true(philata_stamp_set_exif(&config, stamp_id, &exif, &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_stamp_get_by_id(&config, stamp_id, &stamp, &error));
+  g_assert_true(philata_stamp_get_by_id(&config, stamp_id, &stamp, &error));
   g_assert_no_error(error);
   g_assert_nonnull(stamp);
   g_assert_cmpstr(stamp->exif_taken_at, ==, "2024:06:01 10:30:00");
@@ -302,7 +302,7 @@ test_set_and_get_stamp_exif(void)
   g_assert_cmpstr(stamp->exif_gps_latitude, ==, "31/1, 14/1, 0/1");
   g_assert_cmpstr(stamp->exif_gps_longitude, ==, "121/1, 28/1, 0/1");
 
-  philatelist_stamp_free(stamp);
+  philata_stamp_free(stamp);
   clear_inline_config(&config);
   g_assert_cmpint(g_remove(db_path), ==, 0);
   g_free(db_path);

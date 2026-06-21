@@ -92,10 +92,10 @@ docs/philatelist_collection_web_application_requirements_design_specification.md
 /src/server/templates_builtin.h
 
 # Binaries
-/src/philatelist-admin
-/src/philatelist-backup
-/src/philatelist-migrate
-/src/philatelistd
+/src/philata-admin
+/src/philata-backup
+/src/philata-migrate
+/src/philatad
 
 # Test artifacts
 /tests/.deps/

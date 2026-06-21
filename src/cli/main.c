@@ -5,29 +5,29 @@
 
 #include "app.h"
 #include "log.h"
-#include "philatelist/config.h"
+#include "philata/config.h"
 
-static volatile sig_atomic_t philatelist_stop_requested = 0;
+static volatile sig_atomic_t philata_stop_requested = 0;
 
 static gchar *
 default_config_path(void)
 {
-  return philatelist_config_default_path();
+  return philata_config_default_path();
 }
 
 static void
 handle_signal(int signum)
 {
   (void) signum;
-  philatelist_stop_requested = 1;
+  philata_stop_requested = 1;
 }
 
 int
 main(int argc, char **argv)
 {
   gchar *config_path = default_config_path();
-  PhilatelistConfig *config = NULL;
-  PhilatelistApp *app = NULL;
+  PhilataConfig *config = NULL;
+  PhilataApp *app = NULL;
   GError *error = NULL;
   GOptionContext *options = NULL;
   GOptionEntry entries[] = {
@@ -39,24 +39,24 @@ main(int argc, char **argv)
   g_option_context_add_main_entries(options, entries, NULL);
 
   if (!g_option_context_parse(options, &argc, &argv, &error)) {
-    philatelist_log_error("%s", error->message);
+    philata_log_error("%s", error->message);
     g_clear_error(&error);
     g_option_context_free(options);
     g_free(config_path);
     return 1;
   }
 
-  if (!philatelist_config_load_file(config_path, &config, &error)) {
-    philatelist_log_error("%s", error->message);
+  if (!philata_config_load_file(config_path, &config, &error)) {
+    philata_log_error("%s", error->message);
     g_clear_error(&error);
     g_option_context_free(options);
     g_free(config_path);
     return 1;
   }
 
-  app = philatelist_app_new(config, &error);
+  app = philata_app_new(config, &error);
   if (app == NULL) {
-    philatelist_config_free(config);
+    philata_config_free(config);
     g_option_context_free(options);
     g_free(config_path);
     return 1;
@@ -65,12 +65,12 @@ main(int argc, char **argv)
   signal(SIGINT, handle_signal);
   signal(SIGTERM, handle_signal);
 
-  while (!philatelist_stop_requested) {
+  while (!philata_stop_requested) {
     g_usleep(200000);
   }
 
-  philatelist_app_free(app);
-  philatelist_config_free(config);
+  philata_app_free(app);
+  philata_config_free(config);
   g_option_context_free(options);
   g_free(config_path);
 

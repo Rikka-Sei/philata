@@ -1,19 +1,19 @@
-#ifndef PHILATELIST_HTTP_SERVER_H
-#define PHILATELIST_HTTP_SERVER_H
+#ifndef PHILATA_HTTP_SERVER_H
+#define PHILATA_HTTP_SERVER_H
 
 #include <glib.h>
 
-#include "philatelist/config.h"
+#include "philata/config.h"
 
 G_BEGIN_DECLS
 
-typedef struct _PhilatelistHttpServer PhilatelistHttpServer;
+typedef struct _PhilataHttpServer PhilataHttpServer;
 
 typedef struct {
   gchar *filename;
   gchar *content_type;
   GByteArray *data;
-} PhilatelistHttpUpload;
+} PhilataHttpUpload;
 
 typedef struct {
   const gchar *method;
@@ -25,7 +25,7 @@ typedef struct {
   const gchar *client_ip; /* 客户端 IP 文本，用于速率限制；未知时为 NULL */
   const gchar *if_none_match; /* If-None-Match 请求头，用于条件请求 304；无则 NULL */
   const gchar *accept_language; /* Accept-Language 请求头，用于 i18n locale 协商；无则 NULL */
-} PhilatelistHttpRequest;
+} PhilataHttpRequest;
 
 typedef struct {
   guint status_code;
@@ -33,25 +33,25 @@ typedef struct {
   gchar *body;
   gsize body_length;
   GHashTable *headers;
-} PhilatelistHttpResponse;
+} PhilataHttpResponse;
 
-gboolean philatelist_http_dispatch_request(const PhilatelistConfig *config,
-                                           const PhilatelistHttpRequest *request,
-                                           PhilatelistHttpResponse *response);
+gboolean philata_http_dispatch_request(const PhilataConfig *config,
+                                           const PhilataHttpRequest *request,
+                                           PhilataHttpResponse *response);
 
-PhilatelistHttpUpload *philatelist_http_upload_new(const gchar *filename,
+PhilataHttpUpload *philata_http_upload_new(const gchar *filename,
                                                    const gchar *content_type,
                                                    const guint8 *data,
                                                    gsize data_len);
 
-void philatelist_http_upload_free(PhilatelistHttpUpload *upload);
+void philata_http_upload_free(PhilataHttpUpload *upload);
 
-void philatelist_http_response_clear(PhilatelistHttpResponse *response);
+void philata_http_response_clear(PhilataHttpResponse *response);
 
-PhilatelistHttpServer *philatelist_http_server_start(const PhilatelistConfig *config,
+PhilataHttpServer *philata_http_server_start(const PhilataConfig *config,
                                                      GError **error);
 
-void philatelist_http_server_stop(PhilatelistHttpServer *server);
+void philata_http_server_stop(PhilataHttpServer *server);
 
 G_END_DECLS
 

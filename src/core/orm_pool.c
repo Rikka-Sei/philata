@@ -6,10 +6,10 @@ static GMutex pool_mutex;
 static GQueue *pool_idle = NULL;
 static guint pool_active = 0;
 static guint pool_max = 10;
-static const PhilatelistConfig *pool_config = NULL;
+static const PhilataConfig *pool_config = NULL;
 
 void
-philatelist_orm_pool_init(const PhilatelistConfig *config, guint max_size)
+philata_orm_pool_init(const PhilataConfig *config, guint max_size)
 {
   g_mutex_lock(&pool_mutex);
   pool_config = config;
@@ -19,17 +19,17 @@ philatelist_orm_pool_init(const PhilatelistConfig *config, guint max_size)
   pool_idle = g_queue_new();
   pool_active = 0;
   g_mutex_unlock(&pool_mutex);
-  philatelist_log_info("ORM pool initialized: max=%u", pool_max);
+  philata_log_info("ORM pool initialized: max=%u", pool_max);
 }
 
 void
-philatelist_orm_pool_shutdown(void)
+philata_orm_pool_shutdown(void)
 {
   g_mutex_lock(&pool_mutex);
   while (pool_idle != NULL && !g_queue_is_empty(pool_idle)) {
-    PhilatelistOrm *orm = g_queue_pop_head(pool_idle);
+    PhilataOrm *orm = g_queue_pop_head(pool_idle);
     if (orm != NULL)
-      philatelist_orm_close(orm);
+      philata_orm_close(orm);
   }
   if (pool_idle != NULL) {
     g_queue_free(pool_idle);
@@ -42,7 +42,7 @@ philatelist_orm_pool_shutdown(void)
 }
 
 gboolean
-philatelist_orm_pool_is_active(void)
+philata_orm_pool_is_active(void)
 {
   gboolean active;
   g_mutex_lock(&pool_mutex);
@@ -51,10 +51,10 @@ philatelist_orm_pool_is_active(void)
   return active;
 }
 
-PhilatelistOrm *
-philatelist_orm_pool_acquire(GError **error)
+PhilataOrm *
+philata_orm_pool_acquire(GError **error)
 {
-  PhilatelistOrm *orm = NULL;
+  PhilataOrm *orm = NULL;
 
   g_mutex_lock(&pool_mutex);
 
@@ -62,13 +62,13 @@ philatelist_orm_pool_acquire(GError **error)
     orm = g_queue_pop_head(pool_idle);
     pool_active++;
     g_mutex_unlock(&pool_mutex);
-    philatelist_log_debug("pool: reuse connection, active=%u/%u", pool_active, pool_max);
+    philata_log_debug("pool: reuse connection, active=%u/%u", pool_active, pool_max);
     return orm;
   }
 
   if (pool_active >= pool_max) {
     g_mutex_unlock(&pool_mutex);
-    g_set_error(error, PHILATELIST_ORM_ERROR, PHILATELIST_ORM_ERROR_OPEN_FAILED,
+    g_set_error(error, PHILATA_ORM_ERROR, PHILATA_ORM_ERROR_OPEN_FAILED,
                 "connection pool exhausted: %u/%u", pool_active, pool_max);
     return NULL;
   }
@@ -76,7 +76,7 @@ philatelist_orm_pool_acquire(GError **error)
   pool_active++;
   g_mutex_unlock(&pool_mutex);
 
-  orm = philatelist_orm_open_raw(pool_config, error);
+  orm = philata_orm_open_raw(pool_config, error);
   if (orm == NULL) {
     g_mutex_lock(&pool_mutex);
     pool_active--;
@@ -84,12 +84,12 @@ philatelist_orm_pool_acquire(GError **error)
     return NULL;
   }
 
-  philatelist_log_debug("pool: new connection, active=%u/%u", pool_active, pool_max);
+  philata_log_debug("pool: new connection, active=%u/%u", pool_active, pool_max);
   return orm;
 }
 
 void
-philatelist_orm_pool_release(PhilatelistOrm *orm)
+philata_orm_pool_release(PhilataOrm *orm)
 {
   if (orm == NULL) return;
 

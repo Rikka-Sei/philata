@@ -1,21 +1,21 @@
-#ifndef PHILATELIST_COLLECTION_H
-#define PHILATELIST_COLLECTION_H
+#ifndef PHILATA_COLLECTION_H
+#define PHILATA_COLLECTION_H
 
 #include <glib.h>
 
-#include "philatelist/config.h"
+#include "philata/config.h"
 
 G_BEGIN_DECLS
 
-#define PHILATELIST_COLLECTION_ERROR philatelist_collection_error_quark()
+#define PHILATA_COLLECTION_ERROR philata_collection_error_quark()
 
 typedef enum {
-  PHILATELIST_COLLECTION_ERROR_INVALID_SLUG,
-  PHILATELIST_COLLECTION_ERROR_INVALID_TITLE,
-  PHILATELIST_COLLECTION_ERROR_INVALID_DESCRIPTION,
-  PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS,
-  PHILATELIST_COLLECTION_ERROR_NOT_FOUND
-} PhilatelistCollectionError;
+  PHILATA_COLLECTION_ERROR_INVALID_SLUG,
+  PHILATA_COLLECTION_ERROR_INVALID_TITLE,
+  PHILATA_COLLECTION_ERROR_INVALID_DESCRIPTION,
+  PHILATA_COLLECTION_ERROR_ALREADY_EXISTS,
+  PHILATA_COLLECTION_ERROR_NOT_FOUND
+} PhilataCollectionError;
 
 typedef struct {
   gint64 id;
@@ -23,7 +23,7 @@ typedef struct {
   gchar *title;
   gchar *description;
   gboolean is_public;
-} PhilatelistCollection;
+} PhilataCollection;
 
 typedef struct {
   gint64 id;
@@ -34,14 +34,14 @@ typedef struct {
   gboolean is_public;
   gchar *revision_action;
   gchar *recorded_at;
-} PhilatelistCollectionRevision;
+} PhilataCollectionRevision;
 
-GQuark philatelist_collection_error_quark(void);
+GQuark philata_collection_error_quark(void);
 
-void philatelist_collection_free(PhilatelistCollection *collection);
-void philatelist_collection_revision_free(PhilatelistCollectionRevision *revision);
+void philata_collection_free(PhilataCollection *collection);
+void philata_collection_revision_free(PhilataCollectionRevision *revision);
 
-gboolean philatelist_collection_create(const PhilatelistConfig *config,
+gboolean philata_collection_create(const PhilataConfig *config,
                                        const gchar *slug,
                                        const gchar *title,
                                        const gchar *description,
@@ -49,7 +49,7 @@ gboolean philatelist_collection_create(const PhilatelistConfig *config,
                                        gint64 *collection_id,
                                        GError **error);
 
-gboolean philatelist_collection_update(const PhilatelistConfig *config,
+gboolean philata_collection_update(const PhilataConfig *config,
                                        const gchar *current_slug,
                                        const gchar *new_slug,
                                        const gchar *title,
@@ -58,39 +58,39 @@ gboolean philatelist_collection_update(const PhilatelistConfig *config,
                                        gboolean *updated,
                                        GError **error);
 
-gboolean philatelist_collection_delete(const PhilatelistConfig *config,
+gboolean philata_collection_delete(const PhilataConfig *config,
                                        const gchar *slug,
                                        gboolean *deleted,
                                        GError **error);
 
-GPtrArray *philatelist_collection_revision_list(const PhilatelistConfig *config,
+GPtrArray *philata_collection_revision_list(const PhilataConfig *config,
                                                 const gchar *slug,
                                                 GError **error);
 
-gboolean philatelist_collection_restore_revision(const PhilatelistConfig *config,
+gboolean philata_collection_restore_revision(const PhilataConfig *config,
                                                  gint64 revision_id,
                                                  gboolean *restored,
                                                  GError **error);
 
-GPtrArray *philatelist_collection_list_public(const PhilatelistConfig *config,
+GPtrArray *philata_collection_list_public(const PhilataConfig *config,
                                               GError **error);
 
-GPtrArray *philatelist_collection_list_all(const PhilatelistConfig *config,
+GPtrArray *philata_collection_list_all(const PhilataConfig *config,
                                            GError **error);
 
-gboolean philatelist_collection_get_public_by_slug(const PhilatelistConfig *config,
+gboolean philata_collection_get_public_by_slug(const PhilataConfig *config,
                                                    const gchar *slug,
-                                                   PhilatelistCollection **collection,
+                                                   PhilataCollection **collection,
                                                    GError **error);
 
-gboolean philatelist_collection_get_by_slug(const PhilatelistConfig *config,
+gboolean philata_collection_get_by_slug(const PhilataConfig *config,
                                             const gchar *slug,
-                                            PhilatelistCollection **collection,
+                                            PhilataCollection **collection,
                                             GError **error);
 
-gboolean philatelist_collection_get_by_id(const PhilatelistConfig *config,
+gboolean philata_collection_get_by_id(const PhilataConfig *config,
                                           gint64 collection_id,
-                                          PhilatelistCollection **collection,
+                                          PhilataCollection **collection,
                                           GError **error);
 
 G_END_DECLS

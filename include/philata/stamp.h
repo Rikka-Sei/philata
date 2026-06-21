@@ -1,22 +1,22 @@
-#ifndef PHILATELIST_STAMP_H
-#define PHILATELIST_STAMP_H
+#ifndef PHILATA_STAMP_H
+#define PHILATA_STAMP_H
 
 #include <glib.h>
 
-#include "philatelist/config.h"
-#include "philatelist/exif.h"
+#include "philata/config.h"
+#include "philata/exif.h"
 
 G_BEGIN_DECLS
 
-#define PHILATELIST_STAMP_ERROR philatelist_stamp_error_quark()
+#define PHILATA_STAMP_ERROR philata_stamp_error_quark()
 
 typedef enum {
-  PHILATELIST_STAMP_ERROR_INVALID_TITLE,
-  PHILATELIST_STAMP_ERROR_INVALID_DESCRIPTION,
-  PHILATELIST_STAMP_ERROR_INVALID_IMAGE_PATH,
-  PHILATELIST_STAMP_ERROR_COLLECTION_NOT_FOUND,
-  PHILATELIST_STAMP_ERROR_NOT_FOUND
-} PhilatelistStampError;
+  PHILATA_STAMP_ERROR_INVALID_TITLE,
+  PHILATA_STAMP_ERROR_INVALID_DESCRIPTION,
+  PHILATA_STAMP_ERROR_INVALID_IMAGE_PATH,
+  PHILATA_STAMP_ERROR_COLLECTION_NOT_FOUND,
+  PHILATA_STAMP_ERROR_NOT_FOUND
+} PhilataStampError;
 
 typedef struct {
   gint64 id;
@@ -29,13 +29,13 @@ typedef struct {
   gchar *exif_camera_model;
   gchar *exif_gps_latitude;  /* 默认不对公众展示，仅管理员可见 */
   gchar *exif_gps_longitude; /* 默认不对公众展示，仅管理员可见 */
-} PhilatelistStamp;
+} PhilataStamp;
 
-GQuark philatelist_stamp_error_quark(void);
+GQuark philata_stamp_error_quark(void);
 
-void philatelist_stamp_free(PhilatelistStamp *stamp);
+void philata_stamp_free(PhilataStamp *stamp);
 
-gboolean philatelist_stamp_create(const PhilatelistConfig *config,
+gboolean philata_stamp_create(const PhilataConfig *config,
                                   gint64 collection_id,
                                   const gchar *title,
                                   const gchar *description,
@@ -44,26 +44,26 @@ gboolean philatelist_stamp_create(const PhilatelistConfig *config,
                                   GError **error);
 
 /* 写入/覆盖某邮票的 EXIF 元数据（上传时自动提取，或管理员手动编辑后调用）。 */
-gboolean philatelist_stamp_set_exif(const PhilatelistConfig *config,
+gboolean philata_stamp_set_exif(const PhilataConfig *config,
                                     gint64 stamp_id,
-                                    const PhilatelistExif *exif,
+                                    const PhilataExif *exif,
                                     GError **error);
 
-GPtrArray *philatelist_stamp_list_for_collection(const PhilatelistConfig *config,
+GPtrArray *philata_stamp_list_for_collection(const PhilataConfig *config,
                                                  gint64 collection_id,
                                                  GError **error);
 
-gboolean philatelist_stamp_get_by_id(const PhilatelistConfig *config,
+gboolean philata_stamp_get_by_id(const PhilataConfig *config,
                                      gint64 stamp_id,
-                                     PhilatelistStamp **stamp,
+                                     PhilataStamp **stamp,
                                      GError **error);
 
-gboolean philatelist_stamp_get_public_by_id(const PhilatelistConfig *config,
+gboolean philata_stamp_get_public_by_id(const PhilataConfig *config,
                                             gint64 stamp_id,
-                                            PhilatelistStamp **stamp,
+                                            PhilataStamp **stamp,
                                             GError **error);
 
-gboolean philatelist_stamp_image_visibility(const PhilatelistConfig *config,
+gboolean philata_stamp_image_visibility(const PhilataConfig *config,
                                             const gchar *image_path,
                                             gboolean *found,
                                             gboolean *is_public,

@@ -1,29 +1,29 @@
-#ifndef PHILATELIST_CONFIG_H
-#define PHILATELIST_CONFIG_H
+#ifndef PHILATA_CONFIG_H
+#define PHILATA_CONFIG_H
 
 #include <glib.h>
-#include "philatelist/limits.h"
+#include "philata/limits.h"
 
 G_BEGIN_DECLS
 
-#define PHILATELIST_CONFIG_ERROR philatelist_config_error_quark()
+#define PHILATA_CONFIG_ERROR philata_config_error_quark()
 
 typedef enum {
-  PHILATELIST_DB_BACKEND_SQLITE,
-  PHILATELIST_DB_BACKEND_MARIADB
-} PhilatelistDbBackend;
+  PHILATA_DB_BACKEND_SQLITE,
+  PHILATA_DB_BACKEND_MARIADB
+} PhilataDbBackend;
 
 typedef enum {
-  PHILATELIST_IMAGE_FORMAT_JPEG,
-  PHILATELIST_IMAGE_FORMAT_PNG,
-  PHILATELIST_IMAGE_FORMAT_WEBP
-} PhilatelistImageFormat;
+  PHILATA_IMAGE_FORMAT_JPEG,
+  PHILATA_IMAGE_FORMAT_PNG,
+  PHILATA_IMAGE_FORMAT_WEBP
+} PhilataImageFormat;
 
 typedef enum {
-  PHILATELIST_CONFIG_ERROR_PARSE,
-  PHILATELIST_CONFIG_ERROR_MISSING_KEY,
-  PHILATELIST_CONFIG_ERROR_INVALID_VALUE
-} PhilatelistConfigError;
+  PHILATA_CONFIG_ERROR_PARSE,
+  PHILATA_CONFIG_ERROR_MISSING_KEY,
+  PHILATA_CONFIG_ERROR_INVALID_VALUE
+} PhilataConfigError;
 
 typedef struct {
   gchar *http_listen;
@@ -34,7 +34,7 @@ typedef struct {
   gchar *tls_cert_file;
   gboolean cookie_secure;  /* Set-Cookie 是否带 Secure 标志；HTTPS/TLS 部署应开启（§6） */
   gchar *tls_key_file;
-  PhilatelistDbBackend db_backend;
+  PhilataDbBackend db_backend;
   gchar *sqlite_path;
   gchar *mariadb_host;
   guint mariadb_port;
@@ -54,7 +54,7 @@ typedef struct {
   gboolean template_render_cache_enabled;
   guint template_render_cache_entries;
   guint template_render_cache_ttl_sec;
-  PhilatelistLimits limits;
+  PhilataLimits limits;
   gchar *log_level;
   gboolean log_to_stdout;
   gboolean log_to_file;
@@ -62,17 +62,17 @@ typedef struct {
   gchar *log_file;
   gchar *log_syslog_facility;
   gboolean backup_enabled;  /* 是否在管理界面启用备份功能（§9.1）；默认 FALSE，需显式开启 */
-} PhilatelistConfig;
+} PhilataConfig;
 
-gchar *philatelist_config_default_path(void);
+gchar *philata_config_default_path(void);
 
-GQuark philatelist_config_error_quark(void);
+GQuark philata_config_error_quark(void);
 
-gboolean philatelist_config_load_file(const gchar *path,
-                                      PhilatelistConfig **config,
+gboolean philata_config_load_file(const gchar *path,
+                                      PhilataConfig **config,
                                       GError **error);
 
-void philatelist_config_free(PhilatelistConfig *config);
+void philata_config_free(PhilataConfig *config);
 
 G_END_DECLS
 

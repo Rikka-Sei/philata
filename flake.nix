@@ -1,5 +1,5 @@
 {
-  description = "Philatelist collection service development environment";
+  description = "Philata collection service development environment";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-25.05";
@@ -60,7 +60,7 @@
             # 该测试中针对 "TLS support is not available" 的 skip 仅作兜底，
             # 留给缺少 glib-networking 模块的环境（如沙箱/精简 CI）。
             export GIO_EXTRA_MODULES="${pkgs.glib-networking}/lib/gio/modules"
-            echo "Entered philatelist dev shell"
+            echo "Entered philata dev shell"
           '';
         };
       });

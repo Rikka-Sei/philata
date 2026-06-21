@@ -1,50 +1,50 @@
-#ifndef PHILATELIST_AUTH_H
-#define PHILATELIST_AUTH_H
+#ifndef PHILATA_AUTH_H
+#define PHILATA_AUTH_H
 
 #include <glib.h>
 
-#include "philatelist/config.h"
+#include "philata/config.h"
 
 G_BEGIN_DECLS
 
-#define PHILATELIST_AUTH_ERROR philatelist_auth_error_quark()
+#define PHILATA_AUTH_ERROR philata_auth_error_quark()
 
 typedef enum {
-  PHILATELIST_AUTH_ERROR_INVALID_USERNAME,
-  PHILATELIST_AUTH_ERROR_INVALID_PASSWORD,
-  PHILATELIST_AUTH_ERROR_HASH_FAILED,
-  PHILATELIST_AUTH_ERROR_ALREADY_EXISTS
-} PhilatelistAuthError;
+  PHILATA_AUTH_ERROR_INVALID_USERNAME,
+  PHILATA_AUTH_ERROR_INVALID_PASSWORD,
+  PHILATA_AUTH_ERROR_HASH_FAILED,
+  PHILATA_AUTH_ERROR_ALREADY_EXISTS
+} PhilataAuthError;
 
-GQuark philatelist_auth_error_quark(void);
+GQuark philata_auth_error_quark(void);
 
-gboolean philatelist_auth_hash_password(const gchar *password,
+gboolean philata_auth_hash_password(const gchar *password,
                                         gchar **password_hash,
                                         GError **error);
 
-gboolean philatelist_auth_verify_password(const gchar *password,
+gboolean philata_auth_verify_password(const gchar *password,
                                           const gchar *password_hash);
 
-gboolean philatelist_auth_create_admin(const PhilatelistConfig *config,
+gboolean philata_auth_create_admin(const PhilataConfig *config,
                                        const gchar *username,
                                        const gchar *password,
                                        GError **error);
 
-GPtrArray *philatelist_auth_list_admin_usernames(const PhilatelistConfig *config,
+GPtrArray *philata_auth_list_admin_usernames(const PhilataConfig *config,
                                                  GError **error);
 
-gboolean philatelist_auth_set_admin_password(const PhilatelistConfig *config,
+gboolean philata_auth_set_admin_password(const PhilataConfig *config,
                                              const gchar *username,
                                              const gchar *password,
                                              gboolean *updated,
                                              GError **error);
 
-gboolean philatelist_auth_delete_admin(const PhilatelistConfig *config,
+gboolean philata_auth_delete_admin(const PhilataConfig *config,
                                        const gchar *username,
                                        gboolean *deleted,
                                        GError **error);
 
-gboolean philatelist_auth_authenticate_admin(const PhilatelistConfig *config,
+gboolean philata_auth_authenticate_admin(const PhilataConfig *config,
                                              const gchar *username,
                                              const gchar *password,
                                              gboolean *authenticated,

@@ -1,7 +1,7 @@
-#include "philatelist/tag.h"
+#include "philata/tag.h"
 
-#include "philatelist/input.h"
-#include "philatelist/orm.h"
+#include "philata/input.h"
+#include "philata/orm.h"
 #include "tag_repo.h"
 
 typedef struct {
@@ -46,10 +46,10 @@ normalize_tag_input(const gchar *category,
 
   memset(normalized, 0, sizeof(*normalized));
 
-  if (!philatelist_input_normalize(category, 128, &normalized->category, &local_error)) {
+  if (!philata_input_normalize(category, 128, &normalized->category, &local_error)) {
     g_set_error(error,
-                PHILATELIST_TAG_ERROR,
-                PHILATELIST_TAG_ERROR_INVALID_CATEGORY,
+                PHILATA_TAG_ERROR,
+                PHILATA_TAG_ERROR_INVALID_CATEGORY,
                 "%s",
                 local_error != NULL ? local_error->message : "invalid category");
     g_clear_error(&local_error);
@@ -58,17 +58,17 @@ normalize_tag_input(const gchar *category,
 
   if (!tag_fragment_valid(normalized->category)) {
     g_set_error(error,
-                PHILATELIST_TAG_ERROR,
-                PHILATELIST_TAG_ERROR_INVALID_CATEGORY,
+                PHILATA_TAG_ERROR,
+                PHILATA_TAG_ERROR_INVALID_CATEGORY,
                 "category must only contain lowercase letters, digits, and hyphens");
     normalized_tag_input_clear(normalized);
     return FALSE;
   }
 
-  if (!philatelist_input_normalize(value, 255, &normalized->value, &local_error)) {
+  if (!philata_input_normalize(value, 255, &normalized->value, &local_error)) {
     g_set_error(error,
-                PHILATELIST_TAG_ERROR,
-                PHILATELIST_TAG_ERROR_INVALID_VALUE,
+                PHILATA_TAG_ERROR,
+                PHILATA_TAG_ERROR_INVALID_VALUE,
                 "%s",
                 local_error != NULL ? local_error->message : "invalid value");
     g_clear_error(&local_error);
@@ -78,8 +78,8 @@ normalize_tag_input(const gchar *category,
 
   if (!tag_fragment_valid(normalized->value)) {
     g_set_error(error,
-                PHILATELIST_TAG_ERROR,
-                PHILATELIST_TAG_ERROR_INVALID_VALUE,
+                PHILATA_TAG_ERROR,
+                PHILATA_TAG_ERROR_INVALID_VALUE,
                 "value must only contain lowercase letters, digits, and hyphens");
     normalized_tag_input_clear(normalized);
     return FALSE;
@@ -89,13 +89,13 @@ normalize_tag_input(const gchar *category,
 }
 
 GQuark
-philatelist_tag_error_quark(void)
+philata_tag_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-tag-error");
+  return g_quark_from_static_string("philata-tag-error");
 }
 
 void
-philatelist_tag_free(PhilatelistTag *tag)
+philata_tag_free(PhilataTag *tag)
 {
   if (tag == NULL) {
     return;
@@ -107,7 +107,7 @@ philatelist_tag_free(PhilatelistTag *tag)
 }
 
 gboolean
-philatelist_tag_attach_to_stamp(const PhilatelistConfig *config,
+philata_tag_attach_to_stamp(const PhilataConfig *config,
                                 gint64 stamp_id,
                                 const gchar *category,
                                 const gchar *value,
@@ -115,8 +115,8 @@ philatelist_tag_attach_to_stamp(const PhilatelistConfig *config,
                                 GError **error)
 {
   NormalizedTagInput normalized;
-  PhilatelistOrm *orm = NULL;
-  PhilatelistStamp *stamp = NULL;
+  PhilataOrm *orm = NULL;
+  PhilataStamp *stamp = NULL;
   gint64 resolved_tag_id = 0;
   gboolean tag_found = FALSE;
   gboolean already_attached = FALSE;
@@ -124,35 +124,35 @@ philatelist_tag_attach_to_stamp(const PhilatelistConfig *config,
 
   if (tag_id != NULL) *tag_id = 0;
   if (!normalize_tag_input(category, value, &normalized, error)) return FALSE;
-  if (!philatelist_stamp_get_by_id(config, stamp_id, &stamp, error) || stamp == NULL) {
+  if (!philata_stamp_get_by_id(config, stamp_id, &stamp, error) || stamp == NULL) {
     g_clear_error(error);
     normalized_tag_input_clear(&normalized);
-    g_set_error(error, PHILATELIST_TAG_ERROR, PHILATELIST_TAG_ERROR_STAMP_NOT_FOUND, "stamp does not exist");
+    g_set_error(error, PHILATA_TAG_ERROR, PHILATA_TAG_ERROR_STAMP_NOT_FOUND, "stamp does not exist");
     return FALSE;
   }
-  philatelist_stamp_free(stamp);
-  orm = philatelist_orm_open(config, error);
+  philata_stamp_free(stamp);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) { normalized_tag_input_clear(&normalized); return FALSE; }
 
-  if (!philatelist_tag_repo_find_id(orm, normalized.category, normalized.value,
+  if (!philata_tag_repo_find_id(orm, normalized.category, normalized.value,
                                     &resolved_tag_id, &tag_found, error)) {
-    philatelist_orm_close(orm);
+    philata_orm_close(orm);
     normalized_tag_input_clear(&normalized);
     return FALSE;
   }
 
   if (!tag_found) {
-    if (!philatelist_tag_repo_create(orm, normalized.category, normalized.value,
+    if (!philata_tag_repo_create(orm, normalized.category, normalized.value,
                                      &resolved_tag_id, error)) {
-      philatelist_orm_close(orm);
+      philata_orm_close(orm);
       normalized_tag_input_clear(&normalized);
       return FALSE;
     }
   }
 
-  if (!philatelist_tag_repo_stamp_has_tag(orm, stamp_id, resolved_tag_id,
+  if (!philata_tag_repo_stamp_has_tag(orm, stamp_id, resolved_tag_id,
                                           &already_attached, error)) {
-    philatelist_orm_close(orm);
+    philata_orm_close(orm);
     normalized_tag_input_clear(&normalized);
     return FALSE;
   }
@@ -160,84 +160,84 @@ philatelist_tag_attach_to_stamp(const PhilatelistConfig *config,
   if (already_attached) {
     ok = TRUE;
   } else {
-    ok = philatelist_orm_non_select_succeeded(
-           philatelist_tag_repo_attach_to_stamp(orm, stamp_id, resolved_tag_id, error));
+    ok = philata_orm_non_select_succeeded(
+           philata_tag_repo_attach_to_stamp(orm, stamp_id, resolved_tag_id, error));
   }
 
   if (ok && tag_id != NULL) *tag_id = resolved_tag_id;
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   normalized_tag_input_clear(&normalized);
   return ok;
 }
 
 GPtrArray *
-philatelist_tag_list_for_stamp(const PhilatelistConfig *config,
+philata_tag_list_for_stamp(const PhilataConfig *config,
                                gint64 stamp_id, GError **error)
 {
-  PhilatelistOrm *orm = philatelist_orm_open(config, error);
+  PhilataOrm *orm = philata_orm_open(config, error);
   GPtrArray *tags = NULL;
   if (orm == NULL) return NULL;
-  tags = philatelist_tag_repo_list_for_stamp(orm, stamp_id, error);
-  philatelist_orm_close(orm);
+  tags = philata_tag_repo_list_for_stamp(orm, stamp_id, error);
+  philata_orm_close(orm);
   return tags;
 }
 
 GPtrArray *
-philatelist_tag_list_all(const PhilatelistConfig *config, GError **error)
+philata_tag_list_all(const PhilataConfig *config, GError **error)
 {
-  PhilatelistOrm *orm = philatelist_orm_open(config, error);
+  PhilataOrm *orm = philata_orm_open(config, error);
   GPtrArray *tags = NULL;
   if (orm == NULL) return NULL;
-  tags = philatelist_tag_repo_list_all(orm, error);
-  philatelist_orm_close(orm);
+  tags = philata_tag_repo_list_all(orm, error);
+  philata_orm_close(orm);
   return tags;
 }
 
 gboolean
-philatelist_tag_find(const PhilatelistConfig *config,
+philata_tag_find(const PhilataConfig *config,
                      const gchar *category, const gchar *value,
-                     PhilatelistTag **tag, GError **error)
+                     PhilataTag **tag, GError **error)
 {
   NormalizedTagInput normalized;
-  PhilatelistOrm *orm = NULL;
+  PhilataOrm *orm = NULL;
   gint64 tag_id = 0;
   gboolean found = FALSE;
 
   g_return_val_if_fail(tag != NULL, FALSE);
   *tag = NULL;
   if (!normalize_tag_input(category, value, &normalized, error)) return FALSE;
-  orm = philatelist_orm_open(config, error);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) { normalized_tag_input_clear(&normalized); return FALSE; }
 
-  if (philatelist_tag_repo_find_id(orm, normalized.category, normalized.value,
+  if (philata_tag_repo_find_id(orm, normalized.category, normalized.value,
                                    &tag_id, &found, error) && found) {
-    *tag = g_new0(PhilatelistTag, 1);
+    *tag = g_new0(PhilataTag, 1);
     (*tag)->id = tag_id;
     (*tag)->category = g_strdup(normalized.category);
     (*tag)->value = g_strdup(normalized.value);
   }
 
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   normalized_tag_input_clear(&normalized);
   return error == NULL || *error == NULL;
 }
 
 GPtrArray *
-philatelist_tag_list_public_stamps(const PhilatelistConfig *config,
+philata_tag_list_public_stamps(const PhilataConfig *config,
                                    const gchar *category, const gchar *value,
                                    GError **error)
 {
   NormalizedTagInput normalized;
-  PhilatelistOrm *orm = NULL;
+  PhilataOrm *orm = NULL;
   GPtrArray *stamps = NULL;
 
   if (!normalize_tag_input(category, value, &normalized, error)) return NULL;
-  orm = philatelist_orm_open(config, error);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) { normalized_tag_input_clear(&normalized); return NULL; }
 
-  stamps = philatelist_tag_repo_list_public_stamps(orm, normalized.category,
+  stamps = philata_tag_repo_list_public_stamps(orm, normalized.category,
                                                    normalized.value, error);
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   normalized_tag_input_clear(&normalized);
   return stamps;
 }

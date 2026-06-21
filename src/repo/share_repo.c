@@ -1,7 +1,7 @@
 #include "share_repo.h"
 
 void
-philatelist_share_repo_row_clear(PhilatelistShareRepoRow *row)
+philata_share_repo_row_clear(PhilataShareRepoRow *row)
 {
   if (row == NULL) {
     return;
@@ -11,9 +11,9 @@ philatelist_share_repo_row_clear(PhilatelistShareRepoRow *row)
 }
 
 gboolean
-philatelist_share_repo_lookup(PhilatelistOrm *orm,
+philata_share_repo_lookup(PhilataOrm *orm,
                               const gchar *share_token,
-                              PhilatelistShareRepoRow *row,
+                              PhilataShareRepoRow *row,
                               gboolean *found,
                               GError **error)
 {
@@ -29,7 +29,7 @@ philatelist_share_repo_lookup(PhilatelistOrm *orm,
   memset(row, 0, sizeof(*row));
   *found = FALSE;
 
-  stmt = philatelist_orm_parse_statement(orm,
+  stmt = philata_orm_parse_statement(orm,
                                          "SELECT collection_id, password_hash "
                                          "FROM collection_share_links "
                                          "WHERE share_token = ##share_token::gchararray "
@@ -41,19 +41,19 @@ philatelist_share_repo_lookup(PhilatelistOrm *orm,
     return FALSE;
   }
 
-  if (!philatelist_orm_bind_string(params, "share_token", share_token, error)) {
+  if (!philata_orm_bind_string(params, "share_token", share_token, error)) {
     g_object_unref(params);
     g_object_unref(stmt);
     return FALSE;
   }
 
-  model = philatelist_orm_statement_execute_select(orm, stmt, params, error);
+  model = philata_orm_statement_execute_select(orm, stmt, params, error);
   g_object_unref(params);
   g_object_unref(stmt);
 
   if (model != NULL && gda_data_model_get_n_rows(model) > 0) {
-    row->collection_id = philatelist_orm_model_get_int64(model, 0, 0, error);
-    row->password_hash = philatelist_orm_model_dup_string(model, 1, 0, error);
+    row->collection_id = philata_orm_model_get_int64(model, 0, 0, error);
+    row->password_hash = philata_orm_model_dup_string(model, 1, 0, error);
     *found = TRUE;
     g_object_unref(model);
   } else if (model != NULL) {
@@ -64,7 +64,7 @@ philatelist_share_repo_lookup(PhilatelistOrm *orm,
 }
 
 gboolean
-philatelist_share_repo_create(PhilatelistOrm *orm,
+philata_share_repo_create(PhilataOrm *orm,
                               gint64 collection_id,
                               const gchar *share_token,
                               const gchar *password_hash,
@@ -80,13 +80,13 @@ philatelist_share_repo_create(PhilatelistOrm *orm,
   g_return_val_if_fail(password_hash != NULL, FALSE);
 
   if (expires_at != NULL) {
-    stmt = philatelist_orm_parse_statement(orm,
+    stmt = philata_orm_parse_statement(orm,
                                            "INSERT INTO collection_share_links(collection_id, share_token, password_hash, expires_at, created_at) "
                                            "VALUES (##collection_id::gint64, ##share_token::gchararray, ##password_hash::gchararray, ##expires_at::gchararray, CURRENT_TIMESTAMP)",
                                            &params,
                                            error);
   } else {
-    stmt = philatelist_orm_parse_statement(orm,
+    stmt = philata_orm_parse_statement(orm,
                                            "INSERT INTO collection_share_links(collection_id, share_token, password_hash, created_at) "
                                            "VALUES (##collection_id::gint64, ##share_token::gchararray, ##password_hash::gchararray, CURRENT_TIMESTAMP)",
                                            &params,
@@ -96,19 +96,19 @@ philatelist_share_repo_create(PhilatelistOrm *orm,
     return FALSE;
   }
 
-  if (!philatelist_orm_bind_int64(params, "collection_id", collection_id, error) ||
-      !philatelist_orm_bind_string(params, "share_token", share_token, error) ||
-      !philatelist_orm_bind_string(params, "password_hash", password_hash, error) ||
+  if (!philata_orm_bind_int64(params, "collection_id", collection_id, error) ||
+      !philata_orm_bind_string(params, "share_token", share_token, error) ||
+      !philata_orm_bind_string(params, "password_hash", password_hash, error) ||
       (expires_at != NULL &&
-       !philatelist_orm_bind_string(params, "expires_at", expires_at, error))) {
+       !philata_orm_bind_string(params, "expires_at", expires_at, error))) {
     g_object_unref(params);
     g_object_unref(stmt);
     return FALSE;
   }
 
-  changed = philatelist_orm_statement_execute_non_select(orm, stmt, params, error);
+  changed = philata_orm_statement_execute_non_select(orm, stmt, params, error);
   g_object_unref(params);
   g_object_unref(stmt);
 
-  return philatelist_orm_non_select_succeeded(changed) && changed > 0;
+  return philata_orm_non_select_succeeded(changed) && changed > 0;
 }

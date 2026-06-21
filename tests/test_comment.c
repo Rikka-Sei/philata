@@ -1,25 +1,25 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/collection.h"
-#include "philatelist/comment.h"
-#include "philatelist/migrate.h"
-#include "philatelist/stamp.h"
+#include "philata/collection.h"
+#include "philata/comment.h"
+#include "philata/migrate.h"
+#include "philata/stamp.h"
 
 static void
-init_sqlite_config(PhilatelistConfig *config,
+init_sqlite_config(PhilataConfig *config,
                    const gchar *db_path,
                    const gchar *migration_dir)
 {
   memset(config, 0, sizeof(*config));
-  config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config->db_backend = PHILATA_DB_BACKEND_SQLITE;
   config->sqlite_path = g_strdup(db_path);
   config->migration_dir = g_strdup(migration_dir);
   config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
 }
 
 static void
-clear_inline_config(PhilatelistConfig *config)
+clear_inline_config(PhilataConfig *config)
 {
   g_free(config->sqlite_path);
   g_free(config->migration_dir);
@@ -38,18 +38,18 @@ project_migrations_dir(void)
 }
 
 static gint64
-seed_collection_and_stamp(PhilatelistConfig *config)
+seed_collection_and_stamp(PhilataConfig *config)
 {
   gint64 collection_id = 0;
   gint64 stamp_id = 0;
   GError *error = NULL;
 
-  g_assert_true(philatelist_migrate_apply_pending(config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_collection_create(config, "china-1897", "China 1897",
+  g_assert_true(philata_collection_create(config, "china-1897", "China 1897",
                                               "Public", TRUE, &collection_id, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_stamp_create(config, collection_id, "Red Revenue",
+  g_assert_true(philata_stamp_create(config, collection_id, "Red Revenue",
                                          "", "", &stamp_id, &error));
   g_assert_no_error(error);
   return stamp_id;
@@ -58,9 +58,9 @@ seed_collection_and_stamp(PhilatelistConfig *config)
 static void
 test_comment_create_is_pending_and_hidden_until_approved(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-comment-pending.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-comment-pending.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gint64 stamp_id = 0;
   gint64 comment_id = 0;
   GPtrArray *approved = NULL;
@@ -71,23 +71,23 @@ test_comment_create_is_pending_and_hidden_until_approved(void)
   init_sqlite_config(&config, db_path, migration_dir);
   stamp_id = seed_collection_and_stamp(&config);
 
-  g_assert_true(philatelist_comment_create(&config, stamp_id, "Alice", "alice@example.com",
+  g_assert_true(philata_comment_create(&config, stamp_id, "Alice", "alice@example.com",
                                            "Lovely stamp!", "203.0.113.7", &comment_id, &error));
   g_assert_no_error(error);
   g_assert_cmpint(comment_id > 0, ==, 1);
 
-  approved = philatelist_comment_list_approved(&config, stamp_id, &error);
+  approved = philata_comment_list_approved(&config, stamp_id, &error);
   g_assert_no_error(error);
   g_assert_nonnull(approved);
   g_assert_cmpuint(approved->len, ==, 0);
   g_ptr_array_unref(approved);
 
-  moderation = philatelist_comment_list_for_moderation(&config, &error);
+  moderation = philata_comment_list_for_moderation(&config, &error);
   g_assert_no_error(error);
   g_assert_nonnull(moderation);
   g_assert_cmpuint(moderation->len, ==, 1);
   {
-    PhilatelistComment *c = g_ptr_array_index(moderation, 0);
+    PhilataComment *c = g_ptr_array_index(moderation, 0);
     g_assert_cmpstr(c->author_name, ==, "Alice");
     g_assert_cmpstr(c->status, ==, "pending");
     g_assert_cmpstr(c->body, ==, "Lovely stamp!");
@@ -103,9 +103,9 @@ test_comment_create_is_pending_and_hidden_until_approved(void)
 static void
 test_comment_rejects_empty_author_and_body(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-comment-invalid.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-comment-invalid.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gint64 stamp_id = 0;
   gint64 comment_id = 0;
   GError *error = NULL;
@@ -114,14 +114,14 @@ test_comment_rejects_empty_author_and_body(void)
   init_sqlite_config(&config, db_path, migration_dir);
   stamp_id = seed_collection_and_stamp(&config);
 
-  g_assert_false(philatelist_comment_create(&config, stamp_id, "   ", "", "Body",
+  g_assert_false(philata_comment_create(&config, stamp_id, "   ", "", "Body",
                                             "ip", &comment_id, &error));
-  g_assert_error(error, PHILATELIST_COMMENT_ERROR, PHILATELIST_COMMENT_ERROR_INVALID_AUTHOR);
+  g_assert_error(error, PHILATA_COMMENT_ERROR, PHILATA_COMMENT_ERROR_INVALID_AUTHOR);
   g_clear_error(&error);
 
-  g_assert_false(philatelist_comment_create(&config, stamp_id, "Alice", "", "   ",
+  g_assert_false(philata_comment_create(&config, stamp_id, "Alice", "", "   ",
                                             "ip", &comment_id, &error));
-  g_assert_error(error, PHILATELIST_COMMENT_ERROR, PHILATELIST_COMMENT_ERROR_INVALID_BODY);
+  g_assert_error(error, PHILATA_COMMENT_ERROR, PHILATA_COMMENT_ERROR_INVALID_BODY);
   g_clear_error(&error);
 
   clear_inline_config(&config);
@@ -133,9 +133,9 @@ test_comment_rejects_empty_author_and_body(void)
 static void
 test_comment_moderation_transitions_visibility(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-comment-moderate.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-comment-moderate.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gint64 stamp_id = 0;
   gint64 comment_id = 0;
   gboolean updated = FALSE;
@@ -146,31 +146,31 @@ test_comment_moderation_transitions_visibility(void)
   init_sqlite_config(&config, db_path, migration_dir);
   stamp_id = seed_collection_and_stamp(&config);
 
-  g_assert_true(philatelist_comment_create(&config, stamp_id, "Bob", "", "Great find!",
+  g_assert_true(philata_comment_create(&config, stamp_id, "Bob", "", "Great find!",
                                            "198.51.100.4", &comment_id, &error));
   g_assert_no_error(error);
 
-  approved = philatelist_comment_list_approved(&config, stamp_id, &error);
+  approved = philata_comment_list_approved(&config, stamp_id, &error);
   g_assert_cmpuint(approved->len, ==, 0);
   g_ptr_array_unref(approved);
 
-  g_assert_true(philatelist_comment_set_status(&config, comment_id, "approved", &updated, &error));
+  g_assert_true(philata_comment_set_status(&config, comment_id, "approved", &updated, &error));
   g_assert_no_error(error);
   g_assert_true(updated);
-  approved = philatelist_comment_list_approved(&config, stamp_id, &error);
+  approved = philata_comment_list_approved(&config, stamp_id, &error);
   g_assert_cmpuint(approved->len, ==, 1);
-  g_assert_cmpstr(((PhilatelistComment *) g_ptr_array_index(approved, 0))->author_name, ==, "Bob");
+  g_assert_cmpstr(((PhilataComment *) g_ptr_array_index(approved, 0))->author_name, ==, "Bob");
   g_ptr_array_unref(approved);
 
-  g_assert_true(philatelist_comment_set_status(&config, comment_id, "spam", &updated, &error));
+  g_assert_true(philata_comment_set_status(&config, comment_id, "spam", &updated, &error));
   g_assert_no_error(error);
   g_assert_true(updated);
-  approved = philatelist_comment_list_approved(&config, stamp_id, &error);
+  approved = philata_comment_list_approved(&config, stamp_id, &error);
   g_assert_cmpuint(approved->len, ==, 0);
   g_ptr_array_unref(approved);
 
-  g_assert_false(philatelist_comment_set_status(&config, comment_id, "bogus", &updated, &error));
-  g_assert_error(error, PHILATELIST_COMMENT_ERROR, PHILATELIST_COMMENT_ERROR_INVALID_STATUS);
+  g_assert_false(philata_comment_set_status(&config, comment_id, "bogus", &updated, &error));
+  g_assert_error(error, PHILATA_COMMENT_ERROR, PHILATA_COMMENT_ERROR_INVALID_STATUS);
   g_clear_error(&error);
 
   clear_inline_config(&config);

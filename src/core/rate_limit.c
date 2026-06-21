@@ -1,30 +1,30 @@
-#include "philatelist/rate_limit.h"
+#include "philata/rate_limit.h"
 
 /* 不活跃 key 的软上限：超过即顺手清理已补满的桶，防止轮换 key（如伪造源 IP）
  * 造成内存无界增长。该清理是无损的——补满的桶与从未见过的 key 完全等价。 */
-#define PHILATELIST_RATE_LIMIT_SOFT_CAP 4096
+#define PHILATA_RATE_LIMIT_SOFT_CAP 4096
 
 typedef struct {
   gdouble tokens;
   gint64 last_usec;
 } Bucket;
 
-struct PhilatelistRateLimiter {
+struct PhilataRateLimiter {
   GHashTable *buckets;
   GMutex lock;
   gdouble capacity;
   gint64 window_usec;
 };
 
-PhilatelistRateLimiter *
-philatelist_rate_limiter_new(guint capacity, gint64 window_usec)
+PhilataRateLimiter *
+philata_rate_limiter_new(guint capacity, gint64 window_usec)
 {
-  PhilatelistRateLimiter *limiter;
+  PhilataRateLimiter *limiter;
 
   g_return_val_if_fail(capacity > 0, NULL);
   g_return_val_if_fail(window_usec > 0, NULL);
 
-  limiter = g_new0(PhilatelistRateLimiter, 1);
+  limiter = g_new0(PhilataRateLimiter, 1);
   limiter->buckets = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
   g_mutex_init(&limiter->lock);
   limiter->capacity = (gdouble) capacity;
@@ -33,7 +33,7 @@ philatelist_rate_limiter_new(guint capacity, gint64 window_usec)
 }
 
 void
-philatelist_rate_limiter_free(PhilatelistRateLimiter *limiter)
+philata_rate_limiter_free(PhilataRateLimiter *limiter)
 {
   if (limiter == NULL) {
     return;
@@ -47,14 +47,14 @@ static gboolean
 bucket_is_full(gpointer key, gpointer value, gpointer user_data)
 {
   const Bucket *bucket = value;
-  const PhilatelistRateLimiter *limiter = user_data;
+  const PhilataRateLimiter *limiter = user_data;
 
   (void) key;
   return bucket->tokens >= limiter->capacity;
 }
 
 gboolean
-philatelist_rate_limiter_allow(PhilatelistRateLimiter *limiter,
+philata_rate_limiter_allow(PhilataRateLimiter *limiter,
                                const gchar *key,
                                gint64 now_usec)
 {
@@ -68,7 +68,7 @@ philatelist_rate_limiter_allow(PhilatelistRateLimiter *limiter,
 
   bucket = g_hash_table_lookup(limiter->buckets, key);
   if (bucket == NULL) {
-    if (g_hash_table_size(limiter->buckets) >= PHILATELIST_RATE_LIMIT_SOFT_CAP) {
+    if (g_hash_table_size(limiter->buckets) >= PHILATA_RATE_LIMIT_SOFT_CAP) {
       g_hash_table_foreach_remove(limiter->buckets, bucket_is_full, limiter);
     }
     bucket = g_new0(Bucket, 1);

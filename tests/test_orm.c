@@ -1,18 +1,18 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/migrate.h"
-#include "philatelist/orm.h"
+#include "philata/migrate.h"
+#include "philata/orm.h"
 
 #include "test_mariadb_env.h"
 
 static void
-init_sqlite_config(PhilatelistConfig *config,
+init_sqlite_config(PhilataConfig *config,
                    const gchar *db_path,
                    const gchar *migration_dir)
 {
   memset(config, 0, sizeof(*config));
-  config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config->db_backend = PHILATA_DB_BACKEND_SQLITE;
   config->sqlite_path = g_strdup(db_path);
   config->migration_dir = g_strdup(migration_dir);
   config->storage_root_dir = g_strdup_printf("%s.storage", db_path);
@@ -20,13 +20,13 @@ init_sqlite_config(PhilatelistConfig *config,
 }
 
 static void
-init_mariadb_config(PhilatelistConfig *config)
+init_mariadb_config(PhilataConfig *config)
 {
   memset(config, 0, sizeof(*config));
-  config->db_backend = PHILATELIST_DB_BACKEND_MARIADB;
+  config->db_backend = PHILATA_DB_BACKEND_MARIADB;
   config->mariadb_host = g_strdup("127.0.0.1");
   config->mariadb_port = 3306;
-  config->mariadb_database = g_strdup("philatelist");
+  config->mariadb_database = g_strdup("philata");
   config->mariadb_user = g_strdup("collector");
   config->mariadb_password = g_strdup("secret");
   config->migration_dir = g_strdup("./migrations");
@@ -46,26 +46,26 @@ project_migrations_dir(void)
 static void
 test_orm_rejects_missing_sqlite_path(void)
 {
-  PhilatelistConfig config = { 0 };
+  PhilataConfig config = { 0 };
   GError *error = NULL;
 
-  config.db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config.db_backend = PHILATA_DB_BACKEND_SQLITE;
 
-  g_assert_false(philatelist_orm_validate_config(&config, &error));
-  g_assert_error(error, PHILATELIST_ORM_ERROR, PHILATELIST_ORM_ERROR_INVALID_CONFIG);
+  g_assert_false(philata_orm_validate_config(&config, &error));
+  g_assert_error(error, PHILATA_ORM_ERROR, PHILATA_ORM_ERROR_INVALID_CONFIG);
   g_clear_error(&error);
 }
 
 static void
 test_orm_describes_mariadb_target(void)
 {
-  PhilatelistConfig config;
+  PhilataConfig config;
   gchar *description = NULL;
 
   init_mariadb_config(&config);
-  description = philatelist_orm_describe_target(&config);
+  description = philata_orm_describe_target(&config);
 
-  g_assert_cmpstr(description, ==, "mysql://collector@127.0.0.1:3306/philatelist");
+  g_assert_cmpstr(description, ==, "mysql://collector@127.0.0.1:3306/philata");
 
   g_free(description);
   clear_inline_config(&config);
@@ -74,21 +74,21 @@ test_orm_describes_mariadb_target(void)
 static void
 test_orm_opens_sqlite_provider(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-orm.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-orm.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
-  PhilatelistOrm *orm = NULL;
+  PhilataConfig config;
+  PhilataOrm *orm = NULL;
   GError *error = NULL;
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
 
-  orm = philatelist_orm_open(&config, &error);
+  orm = philata_orm_open(&config, &error);
   g_assert_no_error(error);
   g_assert_nonnull(orm);
-  g_assert_cmpstr(philatelist_orm_provider_name(orm), ==, "SQLite");
+  g_assert_cmpstr(philata_orm_provider_name(orm), ==, "SQLite");
 
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   clear_inline_config(&config);
   g_assert_cmpint(g_remove(db_path), ==, 0);
   g_free(db_path);
@@ -98,24 +98,24 @@ test_orm_opens_sqlite_provider(void)
 static void
 test_orm_executes_sqlite_statement_with_results(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-orm-results.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-orm-results.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
-  PhilatelistOrm *orm = NULL;
+  PhilataConfig config;
+  PhilataOrm *orm = NULL;
   GdaDataModel *model = NULL;
   const GValue *value = NULL;
   GError *error = NULL;
 
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
 
-  orm = philatelist_orm_open(&config, &error);
+  orm = philata_orm_open(&config, &error);
   g_assert_no_error(error);
   g_assert_nonnull(orm);
 
-  g_assert_cmpint(philatelist_orm_execute_non_select(orm,
+  g_assert_cmpint(philata_orm_execute_non_select(orm,
                                                      "INSERT INTO collections(slug, title, description, is_public) "
                                                      "VALUES ('china-1897', 'China 1897', 'Public collection', 1)",
                                                      &error),
@@ -123,7 +123,7 @@ test_orm_executes_sqlite_statement_with_results(void)
                   1);
   g_assert_no_error(error);
 
-  model = philatelist_orm_execute_select(orm,
+  model = philata_orm_execute_select(orm,
                                          "SELECT title FROM collections WHERE slug='china-1897'",
                                          &error);
   g_assert_no_error(error);
@@ -134,7 +134,7 @@ test_orm_executes_sqlite_statement_with_results(void)
   g_assert_cmpstr(g_value_get_string(value), ==, "China 1897");
 
   g_object_unref(model);
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   clear_inline_config(&config);
   g_assert_cmpint(g_remove(db_path), ==, 0);
   g_free(db_path);
@@ -144,10 +144,10 @@ test_orm_executes_sqlite_statement_with_results(void)
 static void
 test_orm_describes_mysql_provider_name(void)
 {
-  PhilatelistConfig config;
+  PhilataConfig config;
 
   init_mariadb_config(&config);
-  g_assert_cmpstr(philatelist_orm_provider_name_for_backend(config.db_backend), ==, "MySQL");
+  g_assert_cmpstr(philata_orm_provider_name_for_backend(config.db_backend), ==, "MySQL");
   clear_inline_config(&config);
 }
 
@@ -155,17 +155,17 @@ static void
 test_orm_interprets_non_select_result_codes(void)
 {
   /* -2 是 libgda 的“成功但无受影响行数”语义，ORM 层需要把它当成功。 */
-  g_assert_true(philatelist_orm_non_select_succeeded(3));
-  g_assert_true(philatelist_orm_non_select_succeeded(0));
-  g_assert_true(philatelist_orm_non_select_succeeded(-2));
-  g_assert_false(philatelist_orm_non_select_succeeded(-1));
+  g_assert_true(philata_orm_non_select_succeeded(3));
+  g_assert_true(philata_orm_non_select_succeeded(0));
+  g_assert_true(philata_orm_non_select_succeeded(-2));
+  g_assert_false(philata_orm_non_select_succeeded(-1));
 }
 
 static void
 test_orm_opens_live_mariadb_provider(void)
 {
-  PhilatelistConfig config;
-  PhilatelistOrm *orm = NULL;
+  PhilataConfig config;
+  PhilataOrm *orm = NULL;
   GError *error = NULL;
 
   if (!mariadb_test_env_available()) {
@@ -174,7 +174,7 @@ test_orm_opens_live_mariadb_provider(void)
   }
 
   init_live_mariadb_config_from_env(&config);
-  gboolean ok = philatelist_migrate_apply_pending(&config, NULL, &error);
+  gboolean ok = philata_migrate_apply_pending(&config, NULL, &error);
   if (!ok && error != NULL) {
     g_printerr("live mariadb migrate error: %s\n", error->message);
   } else if (!ok) {
@@ -183,12 +183,12 @@ test_orm_opens_live_mariadb_provider(void)
   g_assert_true(ok);
   g_assert_no_error(error);
 
-  orm = philatelist_orm_open(&config, &error);
+  orm = philata_orm_open(&config, &error);
   g_assert_no_error(error);
   g_assert_nonnull(orm);
-  g_assert_cmpstr(philatelist_orm_provider_name(orm), ==, "MySQL");
+  g_assert_cmpstr(philata_orm_provider_name(orm), ==, "MySQL");
 
-  g_assert_cmpint(philatelist_orm_execute_non_select(orm,
+  g_assert_cmpint(philata_orm_execute_non_select(orm,
                                                      "INSERT INTO collections(slug, title, description, is_public) "
                                                      "VALUES ('mariadb-live', 'MariaDB Live', 'integration', 1)",
                                                      &error),
@@ -196,12 +196,12 @@ test_orm_opens_live_mariadb_provider(void)
                   1);
   g_assert_no_error(error);
 
-  g_object_unref(philatelist_orm_execute_select(orm,
+  g_object_unref(philata_orm_execute_select(orm,
                                                 "SELECT id FROM collections WHERE slug='mariadb-live'",
                                                 &error));
   g_assert_no_error(error);
 
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   clear_inline_config(&config);
 }
 

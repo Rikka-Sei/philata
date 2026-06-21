@@ -1,4 +1,4 @@
-#include "philatelist/thumbnail.h"
+#include "philata/thumbnail.h"
 
 #include <MagickWand/MagickWand.h>
 
@@ -7,27 +7,27 @@
 static gpointer genesis_done = NULL;
 
 GQuark
-philatelist_thumbnail_error_quark(void)
+philata_thumbnail_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-thumbnail-error");
+  return g_quark_from_static_string("philata-thumbnail-error");
 }
 
 gboolean
-philatelist_thumbnail_init(GError **error)
+philata_thumbnail_init(GError **error)
 {
   if (g_atomic_pointer_get(&genesis_done) != NULL)
     return TRUE;
 
   if (g_atomic_pointer_compare_and_exchange(&genesis_done, NULL, GSIZE_TO_POINTER(1))) {
     MagickWandGenesis();
-    philatelist_log_info("ImageMagick MagickWand initialized");
+    philata_log_info("ImageMagick MagickWand initialized");
   }
   (void) error;
   return TRUE;
 }
 
 void
-philatelist_thumbnail_shutdown(void)
+philata_thumbnail_shutdown(void)
 {
   if (g_atomic_pointer_compare_and_exchange(&genesis_done, GSIZE_TO_POINTER(1), NULL)) {
     MagickWandTerminus();
@@ -35,7 +35,7 @@ philatelist_thumbnail_shutdown(void)
 }
 
 gboolean
-philatelist_thumbnail_generate(const gchar *input_path,
+philata_thumbnail_generate(const gchar *input_path,
                                 const gchar *output_path,
                                 guint target_width,
                                 guint quality,
@@ -50,16 +50,16 @@ philatelist_thumbnail_generate(const gchar *input_path,
   g_return_val_if_fail(target_width > 0, FALSE);
 
   if (g_atomic_pointer_get(&genesis_done) == NULL) {
-    g_set_error(error, PHILATELIST_THUMBNAIL_ERROR,
-                PHILATELIST_THUMBNAIL_ERROR_INIT_FAILED,
-                "MagickWand not initialized; call philatelist_thumbnail_init first");
+    g_set_error(error, PHILATA_THUMBNAIL_ERROR,
+                PHILATA_THUMBNAIL_ERROR_INIT_FAILED,
+                "MagickWand not initialized; call philata_thumbnail_init first");
     return FALSE;
   }
 
   wand = NewMagickWand();
   if (wand == NULL) {
-    g_set_error(error, PHILATELIST_THUMBNAIL_ERROR,
-                PHILATELIST_THUMBNAIL_ERROR_INIT_FAILED,
+    g_set_error(error, PHILATA_THUMBNAIL_ERROR,
+                PHILATA_THUMBNAIL_ERROR_INIT_FAILED,
                 "failed to create MagickWand");
     return FALSE;
   }
@@ -68,8 +68,8 @@ philatelist_thumbnail_generate(const gchar *input_path,
   if (status == MagickFalse) {
     ExceptionType severity;
     char *desc = MagickGetException(wand, &severity);
-    g_set_error(error, PHILATELIST_THUMBNAIL_ERROR,
-                PHILATELIST_THUMBNAIL_ERROR_OPEN_FAILED,
+    g_set_error(error, PHILATA_THUMBNAIL_ERROR,
+                PHILATA_THUMBNAIL_ERROR_OPEN_FAILED,
                 "%s", desc ? desc : "unknown error");
     if (desc) MagickRelinquishMemory(desc);
     DestroyMagickWand(wand);
@@ -86,8 +86,8 @@ philatelist_thumbnail_generate(const gchar *input_path,
   if (status == MagickFalse) {
     ExceptionType severity;
     char *desc = MagickGetException(wand, &severity);
-    g_set_error(error, PHILATELIST_THUMBNAIL_ERROR,
-                PHILATELIST_THUMBNAIL_ERROR_RESIZE_FAILED,
+    g_set_error(error, PHILATA_THUMBNAIL_ERROR,
+                PHILATA_THUMBNAIL_ERROR_RESIZE_FAILED,
                 "%s", desc ? desc : "unknown error");
     if (desc) MagickRelinquishMemory(desc);
     DestroyMagickWand(wand);
@@ -100,8 +100,8 @@ philatelist_thumbnail_generate(const gchar *input_path,
   if (status == MagickFalse) {
     ExceptionType severity;
     char *desc = MagickGetException(wand, &severity);
-    g_set_error(error, PHILATELIST_THUMBNAIL_ERROR,
-                PHILATELIST_THUMBNAIL_ERROR_WRITE_FAILED,
+    g_set_error(error, PHILATA_THUMBNAIL_ERROR,
+                PHILATA_THUMBNAIL_ERROR_WRITE_FAILED,
                 "%s", desc ? desc : "unknown error");
     if (desc) MagickRelinquishMemory(desc);
     DestroyMagickWand(wand);

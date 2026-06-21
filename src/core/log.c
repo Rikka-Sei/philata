@@ -6,32 +6,32 @@
 
 #include "log.h"
 
-static PhilatelistLogLevel current_level = PHILATELIST_LOG_INFO;
+static PhilataLogLevel current_level = PHILATA_LOG_INFO;
 static gboolean sink_stdout = TRUE;
 static gboolean sink_file = FALSE;
 static gboolean sink_syslog = FALSE;
 static FILE *log_fp = NULL;
 
 static const gchar *
-level_label(PhilatelistLogLevel level)
+level_label(PhilataLogLevel level)
 {
   switch (level) {
-    case PHILATELIST_LOG_ERROR: return "ERROR";
-    case PHILATELIST_LOG_WARN:  return "WARN";
-    case PHILATELIST_LOG_INFO:  return "INFO";
-    case PHILATELIST_LOG_DEBUG: return "DEBUG";
+    case PHILATA_LOG_ERROR: return "ERROR";
+    case PHILATA_LOG_WARN:  return "WARN";
+    case PHILATA_LOG_INFO:  return "INFO";
+    case PHILATA_LOG_DEBUG: return "DEBUG";
   }
   return "UNKNOWN";
 }
 
 static int
-syslog_priority(PhilatelistLogLevel level)
+syslog_priority(PhilataLogLevel level)
 {
   switch (level) {
-    case PHILATELIST_LOG_ERROR: return LOG_ERR;
-    case PHILATELIST_LOG_WARN:  return LOG_WARNING;
-    case PHILATELIST_LOG_INFO:  return LOG_INFO;
-    case PHILATELIST_LOG_DEBUG: return LOG_DEBUG;
+    case PHILATA_LOG_ERROR: return LOG_ERR;
+    case PHILATA_LOG_WARN:  return LOG_WARNING;
+    case PHILATA_LOG_INFO:  return LOG_INFO;
+    case PHILATA_LOG_DEBUG: return LOG_DEBUG;
   }
   return LOG_INFO;
 }
@@ -52,7 +52,7 @@ syslog_facility_from_string(const gchar *facility)
 }
 
 static void
-log_message(PhilatelistLogLevel level, const gchar *format, va_list args)
+log_message(PhilataLogLevel level, const gchar *format, va_list args)
 {
   gchar *msg = NULL;
   gchar *line = NULL;
@@ -78,30 +78,30 @@ log_message(PhilatelistLogLevel level, const gchar *format, va_list args)
 }
 
 void
-philatelist_log_set_level(PhilatelistLogLevel level)
+philata_log_set_level(PhilataLogLevel level)
 {
   current_level = level;
 }
 
-PhilatelistLogLevel
-philatelist_log_level_from_string(const gchar *level)
+PhilataLogLevel
+philata_log_level_from_string(const gchar *level)
 {
-  if (g_strcmp0(level, "error") == 0) return PHILATELIST_LOG_ERROR;
-  if (g_strcmp0(level, "warn") == 0)  return PHILATELIST_LOG_WARN;
-  if (g_strcmp0(level, "info") == 0)  return PHILATELIST_LOG_INFO;
-  if (g_strcmp0(level, "debug") == 0) return PHILATELIST_LOG_DEBUG;
-  return PHILATELIST_LOG_INFO;
+  if (g_strcmp0(level, "error") == 0) return PHILATA_LOG_ERROR;
+  if (g_strcmp0(level, "warn") == 0)  return PHILATA_LOG_WARN;
+  if (g_strcmp0(level, "info") == 0)  return PHILATA_LOG_INFO;
+  if (g_strcmp0(level, "debug") == 0) return PHILATA_LOG_DEBUG;
+  return PHILATA_LOG_INFO;
 }
 
 void
-philatelist_log_configure(PhilatelistLogLevel level,
+philata_log_configure(PhilataLogLevel level,
                           gboolean to_stdout,
                           gboolean to_file,
                           gboolean to_syslog,
                           const gchar *file_path,
                           const gchar *syslog_facility)
 {
-  philatelist_log_shutdown();
+  philata_log_shutdown();
 
   current_level = level;
   sink_stdout = to_stdout;
@@ -113,12 +113,12 @@ philatelist_log_configure(PhilatelistLogLevel level,
     if (log_fp != NULL) {
       sink_file = TRUE;
     } else {
-      g_printerr("philatelist: unable to open log file '%s'; file logging disabled\n", file_path);
+      g_printerr("philata: unable to open log file '%s'; file logging disabled\n", file_path);
     }
   }
 
   if (to_syslog) {
-    openlog("philatelist", LOG_PID | LOG_NDELAY, syslog_facility_from_string(syslog_facility));
+    openlog("philata", LOG_PID | LOG_NDELAY, syslog_facility_from_string(syslog_facility));
     sink_syslog = TRUE;
   }
 
@@ -129,7 +129,7 @@ philatelist_log_configure(PhilatelistLogLevel level,
 }
 
 void
-philatelist_log_shutdown(void)
+philata_log_shutdown(void)
 {
   if (log_fp != NULL) {
     fclose(log_fp);
@@ -143,37 +143,37 @@ philatelist_log_shutdown(void)
 }
 
 void
-philatelist_log_error(const gchar *format, ...)
+philata_log_error(const gchar *format, ...)
 {
   va_list args;
   va_start(args, format);
-  log_message(PHILATELIST_LOG_ERROR, format, args);
+  log_message(PHILATA_LOG_ERROR, format, args);
   va_end(args);
 }
 
 void
-philatelist_log_warn(const gchar *format, ...)
+philata_log_warn(const gchar *format, ...)
 {
   va_list args;
   va_start(args, format);
-  log_message(PHILATELIST_LOG_WARN, format, args);
+  log_message(PHILATA_LOG_WARN, format, args);
   va_end(args);
 }
 
 void
-philatelist_log_info(const gchar *format, ...)
+philata_log_info(const gchar *format, ...)
 {
   va_list args;
   va_start(args, format);
-  log_message(PHILATELIST_LOG_INFO, format, args);
+  log_message(PHILATA_LOG_INFO, format, args);
   va_end(args);
 }
 
 void
-philatelist_log_debug(const gchar *format, ...)
+philata_log_debug(const gchar *format, ...)
 {
   va_list args;
   va_start(args, format);
-  log_message(PHILATELIST_LOG_DEBUG, format, args);
+  log_message(PHILATA_LOG_DEBUG, format, args);
   va_end(args);
 }

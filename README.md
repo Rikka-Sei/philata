@@ -1,4 +1,4 @@
-# Philatelist
+# Philata
 
 一个用 C 实现的集邮收藏 Web 应用，内置 HTTP 服务，无需外置 Web 服务器即可运行。
 
@@ -19,7 +19,7 @@
 - **国际化（i18n）**：`locale/` 下以 GKeyFile 形式提供多语言文案，默认随附中文与英文。
 - **MagickWand 缩略图**：上传时自动生成小尺寸（200px）与中尺寸（800px）缩略图。
 - **可选 Gemini 协议**：除 HTTP 外可启用 Gemini 协议（GTLSServerConnection），同一套模板渲染 `.gmi` 输出。
-- **备份 / 恢复工具**：`philatelist-backup` 命令行工具支持本地备份、恢复及异地传输（local/scp/rsync）。
+- **备份 / 恢复工具**：`philata-backup` 命令行工具支持本地备份、恢复及异地传输（local/scp/rsync）。
 
 ## 技术栈
 
@@ -54,18 +54,18 @@ make check         # 运行内置测试套件
 
 | 名称 | 用途 |
 | --- | --- |
-| `philatelistd` | 主服务进程，加载配置后启动 HTTP（及可选 Gemini）服务。`philatelistd -c 配置文件` |
-| `philatelist-admin` | 管理员管理。子命令：`create <用户名> <口令>`、`list`、`delete <用户名>`、`set-password <用户名> <新口令>` |
-| `philatelist-migrate` | 数据库迁移。子命令：`up`（应用待执行迁移，默认）、`list`（列出待执行迁移），支持 `--dry-run` |
-| `philatelist-backup` | 备份 / 恢复。`philatelist-backup {backup\|restore} 目录`，`-r type:target`（`local`/`scp`/`rsync`）可在备份后异地传输 |
+| `philatad` | 主服务进程，加载配置后启动 HTTP（及可选 Gemini）服务。`philatad -c 配置文件` |
+| `philata-admin` | 管理员管理。子命令：`create <用户名> <口令>`、`list`、`delete <用户名>`、`set-password <用户名> <新口令>` |
+| `philata-migrate` | 数据库迁移。子命令：`up`（应用待执行迁移，默认）、`list`（列出待执行迁移），支持 `--dry-run` |
+| `philata-backup` | 备份 / 恢复。`philata-backup {backup\|restore} 目录`，`-r type:target`（`local`/`scp`/`rsync`）可在备份后异地传输 |
 
-> 上述命令默认读取 `/etc/philatelist/philatelist.conf`，均可用 `-c FILE` 指定配置文件。
+> 上述命令默认读取 `/etc/philata/philata.conf`，均可用 `-c FILE` 指定配置文件。
 
 ## 配置
 
-配置文件采用 **libconfig 语法**（嵌套段 + `key = value;`）。完整配置项说明见 [docs/configuration.md](docs/configuration.md)，可直接参考的示例见 [examples/philatelist.conf](examples/philatelist.conf)。
+配置文件采用 **libconfig 语法**（嵌套段 + `key = value;`）。完整配置项说明见 [docs/configuration.md](docs/configuration.md)，可直接参考的示例见 [examples/philata.conf](examples/philata.conf)。
 
-默认配置路径：`/etc/philatelist/philatelist.conf`。
+默认配置路径：`/etc/philata/philata.conf`。
 
 ## 文档索引
 

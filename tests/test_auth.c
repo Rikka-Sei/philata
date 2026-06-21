@@ -1,16 +1,16 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/auth.h"
-#include "philatelist/migrate.h"
+#include "philata/auth.h"
+#include "philata/migrate.h"
 
 static void
-init_sqlite_config(PhilatelistConfig *config,
+init_sqlite_config(PhilataConfig *config,
                    const gchar *db_path,
                    const gchar *migration_dir)
 {
   memset(config, 0, sizeof(*config));
-  config->db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config->db_backend = PHILATA_DB_BACKEND_SQLITE;
   config->sqlite_path = g_strdup(db_path);
   config->migration_dir = g_strdup(migration_dir);
   config->template_system_dirs = g_ptr_array_new_with_free_func(g_free);
@@ -21,7 +21,7 @@ init_sqlite_config(PhilatelistConfig *config,
 }
 
 static void
-clear_inline_config(PhilatelistConfig *config)
+clear_inline_config(PhilataConfig *config)
 {
   g_free(config->sqlite_path);
   g_free(config->migration_dir);
@@ -45,13 +45,13 @@ test_hash_and_verify_password_roundtrip(void)
   gchar *password_hash = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_auth_hash_password("correct horse battery staple",
+  g_assert_true(philata_auth_hash_password("correct horse battery staple",
                                                &password_hash,
                                                &error));
   g_assert_no_error(error);
   g_assert_nonnull(password_hash);
-  g_assert_true(philatelist_auth_verify_password("correct horse battery staple", password_hash));
-  g_assert_false(philatelist_auth_verify_password("wrong password", password_hash));
+  g_assert_true(philata_auth_verify_password("correct horse battery staple", password_hash));
+  g_assert_false(philata_auth_verify_password("wrong password", password_hash));
 
   g_free(password_hash);
 }
@@ -59,9 +59,9 @@ test_hash_and_verify_password_roundtrip(void)
 static void
 test_create_list_authenticate_and_update_admin_password(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-auth-test.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-auth-test.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   GPtrArray *usernames = NULL;
   gboolean authenticated = FALSE;
   gboolean updated = FALSE;
@@ -70,33 +70,33 @@ test_create_list_authenticate_and_update_admin_password(void)
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
 
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_auth_create_admin(&config, " admin ", "password123", &error));
+  g_assert_true(philata_auth_create_admin(&config, " admin ", "password123", &error));
   g_assert_no_error(error);
 
-  usernames = philatelist_auth_list_admin_usernames(&config, &error);
+  usernames = philata_auth_list_admin_usernames(&config, &error);
   g_assert_no_error(error);
   g_assert_nonnull(usernames);
   g_assert_cmpuint(usernames->len, ==, 1);
   g_assert_cmpstr(g_ptr_array_index(usernames, 0), ==, "admin");
   g_ptr_array_unref(usernames);
 
-  g_assert_true(philatelist_auth_authenticate_admin(&config, "admin", "password123", &authenticated, &error));
+  g_assert_true(philata_auth_authenticate_admin(&config, "admin", "password123", &authenticated, &error));
   g_assert_no_error(error);
   g_assert_true(authenticated);
 
-  g_assert_true(philatelist_auth_set_admin_password(&config, "admin", "new-password-456", &updated, &error));
+  g_assert_true(philata_auth_set_admin_password(&config, "admin", "new-password-456", &updated, &error));
   g_assert_no_error(error);
   g_assert_true(updated);
 
   authenticated = FALSE;
-  g_assert_true(philatelist_auth_authenticate_admin(&config, "admin", "password123", &authenticated, &error));
+  g_assert_true(philata_auth_authenticate_admin(&config, "admin", "password123", &authenticated, &error));
   g_assert_no_error(error);
   g_assert_false(authenticated);
 
   authenticated = FALSE;
-  g_assert_true(philatelist_auth_authenticate_admin(&config, "admin", "new-password-456", &authenticated, &error));
+  g_assert_true(philata_auth_authenticate_admin(&config, "admin", "new-password-456", &authenticated, &error));
   g_assert_no_error(error);
   g_assert_true(authenticated);
 
@@ -109,9 +109,9 @@ test_create_list_authenticate_and_update_admin_password(void)
 static void
 test_duplicate_admin_is_rejected_and_delete_removes_admin(void)
 {
-  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-auth-duplicate.db", NULL);
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-auth-duplicate.db", NULL);
   gchar *migration_dir = project_migrations_dir();
-  PhilatelistConfig config;
+  PhilataConfig config;
   gboolean deleted = FALSE;
   gboolean authenticated = FALSE;
   GError *error = NULL;
@@ -119,20 +119,20 @@ test_duplicate_admin_is_rejected_and_delete_removes_admin(void)
   g_remove(db_path);
   init_sqlite_config(&config, db_path, migration_dir);
 
-  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
   g_assert_no_error(error);
-  g_assert_true(philatelist_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_true(philata_auth_create_admin(&config, "admin", "password123", &error));
   g_assert_no_error(error);
 
-  g_assert_false(philatelist_auth_create_admin(&config, "admin", "password123", &error));
-  g_assert_error(error, PHILATELIST_AUTH_ERROR, PHILATELIST_AUTH_ERROR_ALREADY_EXISTS);
+  g_assert_false(philata_auth_create_admin(&config, "admin", "password123", &error));
+  g_assert_error(error, PHILATA_AUTH_ERROR, PHILATA_AUTH_ERROR_ALREADY_EXISTS);
   g_clear_error(&error);
 
-  g_assert_true(philatelist_auth_delete_admin(&config, "admin", &deleted, &error));
+  g_assert_true(philata_auth_delete_admin(&config, "admin", &deleted, &error));
   g_assert_no_error(error);
   g_assert_true(deleted);
 
-  g_assert_true(philatelist_auth_authenticate_admin(&config, "admin", "password123", &authenticated, &error));
+  g_assert_true(philata_auth_authenticate_admin(&config, "admin", "password123", &authenticated, &error));
   g_assert_no_error(error);
   g_assert_false(authenticated);
 

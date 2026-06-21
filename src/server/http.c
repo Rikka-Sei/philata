@@ -1,4 +1,4 @@
-#include "philatelist/http_server.h"
+#include "philata/http_server.h"
 
 #include <microhttpd.h>
 
@@ -10,38 +10,38 @@
 
 #include "http_internal.h"
 #include "log.h"
-#include "philatelist/auth.h"
-#include "philatelist/collection.h"
-#include "philatelist/input.h"
-#include "philatelist/render.h"
-#include "philatelist/search.h"
-#include "philatelist/share.h"
-#include "philatelist/session.h"
-#include "philatelist/stamp.h"
-#include "philatelist/storage.h"
-#include "philatelist/tag.h"
-#include "philatelist/routes.h"
+#include "philata/auth.h"
+#include "philata/collection.h"
+#include "philata/input.h"
+#include "philata/render.h"
+#include "philata/search.h"
+#include "philata/share.h"
+#include "philata/session.h"
+#include "philata/stamp.h"
+#include "philata/storage.h"
+#include "philata/tag.h"
+#include "philata/routes.h"
 
 
-void philatelist_handler_homepage(const PhilatelistConfig *, PhilatelistHttpResponse *);
-void philatelist_handler_collections(const PhilatelistConfig *, PhilatelistHttpResponse *);
-void philatelist_handler_search(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
-void philatelist_handler_tags(const PhilatelistConfig *, PhilatelistHttpResponse *);
-void philatelist_handler_tag_detail(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
-void philatelist_handler_collection_detail(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
-void philatelist_handler_stamp_detail(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
-void philatelist_handler_share_view(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
+void philata_handler_homepage(const PhilataConfig *, PhilataHttpResponse *);
+void philata_handler_collections(const PhilataConfig *, PhilataHttpResponse *);
+void philata_handler_search(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
+void philata_handler_tags(const PhilataConfig *, PhilataHttpResponse *);
+void philata_handler_tag_detail(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
+void philata_handler_collection_detail(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
+void philata_handler_stamp_detail(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
+void philata_handler_share_view(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
 
-void philatelist_handler_admin_login_get(const PhilatelistConfig *, PhilatelistHttpResponse *);
-void philatelist_handler_admin_dashboard(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *, const gchar *);
-void philatelist_handler_admin_collection_new(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
-void philatelist_handler_admin_collection_edit(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *, const gchar *);
-void philatelist_handler_admin_collection_history(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *, const gchar *);
-void philatelist_handler_admin_share_new(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *, const gchar *);
-void philatelist_handler_admin_stamp_new(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *, const gchar *);
-void philatelist_handler_admin_tag_new(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *, const gchar *);
-void philatelist_handler_admin_backup_get(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *);
-void philatelist_handler_admin_backup_post(const PhilatelistConfig *, const PhilatelistHttpRequest *, PhilatelistHttpResponse *, const gchar *);
+void philata_handler_admin_login_get(const PhilataConfig *, PhilataHttpResponse *);
+void philata_handler_admin_dashboard(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_collection_new(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
+void philata_handler_admin_collection_edit(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_collection_history(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_share_new(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_stamp_new(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_tag_new(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_backup_get(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
+void philata_handler_admin_backup_post(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
 static gsize
 http_limit_default(gsize configured, gsize fallback)
 {
@@ -55,7 +55,7 @@ http_limit_default_uint(guint configured, guint fallback)
 }
 
 static gboolean
-has_valid_admin_session_cookie(const PhilatelistConfig *config,
+has_valid_admin_session_cookie(const PhilataConfig *config,
                               struct MHD_Connection *connection)
 {
   const gchar *cookie = NULL;
@@ -69,17 +69,17 @@ has_valid_admin_session_cookie(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  cookie = MHD_lookup_connection_value(connection, MHD_COOKIE_KIND, "philatelist_session");
+  cookie = MHD_lookup_connection_value(connection, MHD_COOKIE_KIND, "philata_session");
   if (cookie == NULL) {
     return FALSE;
   }
 
-  if (!philatelist_session_split_cookie_value(cookie, &session_token, &csrf_token, &error)) {
+  if (!philata_session_split_cookie_value(cookie, &session_token, &csrf_token, &error)) {
     g_clear_error(&error);
     return FALSE;
   }
 
-  valid = philatelist_session_validate(config, session_token, &username, &error);
+  valid = philata_session_validate(config, session_token, &username, &error);
   g_clear_error(&error);
   g_free(username);
   g_free(session_token);
@@ -89,14 +89,14 @@ has_valid_admin_session_cookie(const PhilatelistConfig *config,
 }
 
 static void
-set_request_limit_error_response(PhilatelistHttpResponse *response)
+set_request_limit_error_response(PhilataHttpResponse *response)
 {
   set_html_response(response, 413,
-                    philatelist_render_error_page(413, "请求过大", "请求内容超过系统允许的大小限制"));
+                    philata_render_error_page(413, "请求过大", "请求内容超过系统允许的大小限制"));
 }
 
-struct _PhilatelistHttpServer {
-  const PhilatelistConfig *config;
+struct _PhilataHttpServer {
+  const PhilataConfig *config;
   struct MHD_Daemon *daemon;
 };
 
@@ -121,7 +121,7 @@ resolve_http_bind_address(const gchar *listen,
   rc = getaddrinfo(listen, port_text, &hints, &result);
   if (rc != 0) {
     g_set_error(error,
-                g_quark_from_static_string("philatelist-http-server-error"),
+                g_quark_from_static_string("philata-http-server-error"),
                 1,
                 "failed to resolve HTTP listen address %s: %s",
                 listen,
@@ -141,7 +141,7 @@ resolve_http_bind_address(const gchar *listen,
 
   freeaddrinfo(result);
   g_set_error(error,
-              g_quark_from_static_string("philatelist-http-server-error"),
+              g_quark_from_static_string("philata-http-server-error"),
               1,
               "failed to resolve HTTP listen address %s",
               listen);
@@ -173,7 +173,7 @@ connection_state_free(HttpConnectionState *state)
 }
 
 void
-set_html_response(PhilatelistHttpResponse *response,
+set_html_response(PhilataHttpResponse *response,
                   guint status_code,
                   gchar *body)
 {
@@ -183,7 +183,7 @@ set_html_response(PhilatelistHttpResponse *response,
 }
 
 void
-set_binary_response(PhilatelistHttpResponse *response,
+set_binary_response(PhilataHttpResponse *response,
                     guint status_code,
                     const gchar *content_type,
                     guint8 *data,
@@ -196,7 +196,7 @@ set_binary_response(PhilatelistHttpResponse *response,
 }
 
 void
-set_redirect_response(PhilatelistHttpResponse *response,
+set_redirect_response(PhilataHttpResponse *response,
                       guint status_code,
                       const gchar *location)
 {
@@ -210,7 +210,7 @@ set_redirect_response(PhilatelistHttpResponse *response,
 }
 
 void
-set_response_header(PhilatelistHttpResponse *response,
+set_response_header(PhilataHttpResponse *response,
                     const gchar *name,
                     const gchar *value)
 {
@@ -222,17 +222,17 @@ set_response_header(PhilatelistHttpResponse *response,
 }
 
 gchar *
-build_session_cookie_value(const PhilatelistConfig *config,
+build_session_cookie_value(const PhilataConfig *config,
                            const gchar *token,
                            gboolean is_clear)
 {
   const gchar *secure_flag = (config != NULL && config->cookie_secure) ? "; Secure" : "";
 
   if (is_clear) {
-    return g_strdup_printf("philatelist_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0%s",
+    return g_strdup_printf("philata_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0%s",
                            secure_flag);
   }
-  return g_strdup_printf("philatelist_session=%s; HttpOnly; Path=/; SameSite=Lax%s",
+  return g_strdup_printf("philata_session=%s; HttpOnly; Path=/; SameSite=Lax%s",
                          token != NULL ? token : "", secure_flag);
 }
 
@@ -252,7 +252,7 @@ collect_post_field(void *cls,
   gchar *chunk = NULL;
   gchar *combined = NULL;
   gsize existing_length = 0;
-  PhilatelistHttpUpload *upload = NULL;
+  PhilataHttpUpload *upload = NULL;
 
   (void) kind;
   (void) transfer_encoding;
@@ -271,7 +271,7 @@ collect_post_field(void *cls,
     GPtrArray *uploads = g_hash_table_lookup(state->file_fields, key);
 
     if (uploads == NULL) {
-      uploads = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_http_upload_free);
+      uploads = g_ptr_array_new_with_free_func((GDestroyNotify) philata_http_upload_free);
       g_hash_table_replace(state->file_fields, g_strdup(key), uploads);
     }
 
@@ -281,7 +281,7 @@ collect_post_field(void *cls,
         state->upload_limit_exceeded = TRUE;
         return MHD_YES;
       }
-      g_ptr_array_add(uploads, philatelist_http_upload_new(filename, content_type, NULL, 0));
+      g_ptr_array_add(uploads, philata_http_upload_new(filename, content_type, NULL, 0));
     }
 
     if (uploads->len == 0) {
@@ -343,10 +343,10 @@ handle_http_request(void *cls,
                     size_t *upload_data_size,
                     void **connection_cls)
 {
-  PhilatelistHttpServer *server = cls;
+  PhilataHttpServer *server = cls;
   HttpConnectionState *state = *connection_cls;
-  PhilatelistHttpRequest request = { 0 };
-  PhilatelistHttpResponse response = { 0 };
+  PhilataHttpRequest request = { 0 };
+  PhilataHttpResponse response = { 0 };
   struct MHD_Response *mhd_response = NULL;
   enum MHD_Result result = MHD_NO;
   const gchar *cookie_value = NULL;
@@ -368,23 +368,23 @@ handle_http_request(void *cls,
     state->request_body_limit = http_limit_default((server->config != NULL)
                                                   ? server->config->limits.request_body_bytes
                                                   : 0,
-                                                  PHILATELIST_DEFAULT_REQUEST_BODY_BYTES);
+                                                  PHILATA_DEFAULT_REQUEST_BODY_BYTES);
     state->form_field_limit = http_limit_default((server->config != NULL)
                                                  ? server->config->limits.form_field_bytes
                                                  : 0,
-                                                 PHILATELIST_DEFAULT_FORM_FIELD_BYTES);
+                                                 PHILATA_DEFAULT_FORM_FIELD_BYTES);
     state->upload_file_limit = http_limit_default((server->config != NULL)
                                                   ? server->config->limits.upload_file_bytes
                                                   : 0,
-                                                  PHILATELIST_DEFAULT_UPLOAD_FILE_BYTES);
+                                                  PHILATA_DEFAULT_UPLOAD_FILE_BYTES);
     state->multipart_file_count_limit = http_limit_default_uint((server->config != NULL)
                                                               ? server->config->limits.multipart_file_count
                                                               : 0,
-                                                              PHILATELIST_DEFAULT_MULTIPART_FILE_COUNT);
+                                                              PHILATA_DEFAULT_MULTIPART_FILE_COUNT);
     state->multipart_file_count = 0;
     MHD_get_connection_values(connection, MHD_GET_ARGUMENT_KIND, &collect_query_param, state);
     state->skip_post_processing = g_strcmp0(method, "POST") == 0 &&
-                                   philatelist_route_requires_admin_session_for_post(method, url) &&
+                                   philata_route_requires_admin_session_for_post(method, url) &&
                                    !has_valid_admin_session_cookie(server->config, connection);
     if (g_strcmp0(method, "POST") == 0 && !state->skip_post_processing) {
       state->post_processor = MHD_create_post_processor(connection,
@@ -438,16 +438,16 @@ handle_http_request(void *cls,
   request.if_none_match = MHD_lookup_connection_value(connection, MHD_HEADER_KIND, "If-None-Match");
   request.accept_language = MHD_lookup_connection_value(connection, MHD_HEADER_KIND, "Accept-Language");
 
-  cookie_value = MHD_lookup_connection_value(connection, MHD_COOKIE_KIND, "philatelist_session");
+  cookie_value = MHD_lookup_connection_value(connection, MHD_COOKIE_KIND, "philata_session");
   if (cookie_value != NULL) {
     g_hash_table_replace(request.cookies,
-                         g_strdup("philatelist_session"),
+                         g_strdup("philata_session"),
                          g_strdup(cookie_value));
   }
 
   if (state->request_body_limit_exceeded || state->upload_limit_exceeded) {
     set_request_limit_error_response(&response);
-  } else if (!philatelist_http_dispatch_request(server->config, &request, &response)) {
+  } else if (!philata_http_dispatch_request(server->config, &request, &response)) {
     g_hash_table_unref(request.cookies);
     connection_state_free(state);
     *connection_cls = NULL;
@@ -461,7 +461,7 @@ handle_http_request(void *cls,
                                                  MHD_RESPMEM_MUST_COPY);
   if (mhd_response == NULL) {
     g_hash_table_unref(request.cookies);
-    philatelist_http_response_clear(&response);
+    philata_http_response_clear(&response);
     connection_state_free(state);
     *connection_cls = NULL;
     return MHD_NO;
@@ -478,14 +478,14 @@ handle_http_request(void *cls,
   result = MHD_queue_response(connection, response.status_code, mhd_response);
   MHD_destroy_response(mhd_response);
   g_hash_table_unref(request.cookies);
-  philatelist_http_response_clear(&response);
+  philata_http_response_clear(&response);
   connection_state_free(state);
   *connection_cls = NULL;
   return result;
 }
 
 gchar *
-request_form_value(const PhilatelistHttpRequest *request,
+request_form_value(const PhilataHttpRequest *request,
                    const gchar *key)
 {
   const gchar *value = NULL;
@@ -499,7 +499,7 @@ request_form_value(const PhilatelistHttpRequest *request,
 }
 
 const gchar *
-request_cookie_value(const PhilatelistHttpRequest *request,
+request_cookie_value(const PhilataHttpRequest *request,
                      const gchar *key)
 {
   const gchar *cookie_value = NULL;
@@ -510,7 +510,7 @@ request_cookie_value(const PhilatelistHttpRequest *request,
   }
 
   cookie_value = g_hash_table_lookup(request->cookies, key);
-  if (g_strcmp0(key, "philatelist_session") != 0 || cookie_value == NULL) {
+  if (g_strcmp0(key, "philata_session") != 0 || cookie_value == NULL) {
     return cookie_value;
   }
 
@@ -519,7 +519,7 @@ request_cookie_value(const PhilatelistHttpRequest *request,
 }
 
 static const gchar *
-request_raw_cookie_value(const PhilatelistHttpRequest *request,
+request_raw_cookie_value(const PhilataHttpRequest *request,
                          const gchar *key)
 {
   if (request->cookies == NULL) {
@@ -530,7 +530,7 @@ request_raw_cookie_value(const PhilatelistHttpRequest *request,
 }
 
 const gchar *
-request_query_value(const PhilatelistHttpRequest *request,
+request_query_value(const PhilataHttpRequest *request,
                     const gchar *key)
 {
   if (request->query_params == NULL) {
@@ -541,7 +541,7 @@ request_query_value(const PhilatelistHttpRequest *request,
 }
 
 GPtrArray *
-request_file_values(const PhilatelistHttpRequest *request,
+request_file_values(const PhilataHttpRequest *request,
                     const gchar *key)
 {
   if (request->file_fields == NULL) {
@@ -550,8 +550,8 @@ request_file_values(const PhilatelistHttpRequest *request,
   return g_hash_table_lookup(request->file_fields, key);
 }
 
-PhilatelistHttpUpload *
-request_file_value(const PhilatelistHttpRequest *request,
+PhilataHttpUpload *
+request_file_value(const PhilataHttpRequest *request,
                    const gchar *key)
 {
   GPtrArray *uploads = request_file_values(request, key);
@@ -581,7 +581,7 @@ filename_to_title(const gchar *filename)
 }
 
 gboolean
-request_checkbox_enabled(const PhilatelistHttpRequest *request,
+request_checkbox_enabled(const PhilataHttpRequest *request,
                          const gchar *key)
 {
   const gchar *value = NULL;
@@ -598,11 +598,11 @@ request_checkbox_enabled(const PhilatelistHttpRequest *request,
 }
 
 gboolean
-request_session_username(const PhilatelistConfig *config,
-                         const PhilatelistHttpRequest *request,
+request_session_username(const PhilataConfig *config,
+                         const PhilataHttpRequest *request,
                          gchar **session_username)
 {
-  const gchar *cookie = request_raw_cookie_value(request, "philatelist_session");
+  const gchar *cookie = request_raw_cookie_value(request, "philata_session");
   gchar *auth_session_token = NULL;
   gchar *csrf_token = NULL;
   GError *error = NULL;
@@ -613,11 +613,11 @@ request_session_username(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  if (!philatelist_session_split_cookie_value(cookie,
+  if (!philata_session_split_cookie_value(cookie,
                                             &auth_session_token,
                                             &csrf_token,
                                             &error) ||
-      !philatelist_session_validate(config, auth_session_token, session_username, &error)) {
+      !philata_session_validate(config, auth_session_token, session_username, &error)) {
     g_clear_error(&error);
     g_free(*session_username);
     g_free(auth_session_token);
@@ -633,8 +633,8 @@ request_session_username(const PhilatelistConfig *config,
 }
 
 gboolean
-request_authenticated_admin(const PhilatelistConfig *config,
-                            const PhilatelistHttpRequest *request,
+request_authenticated_admin(const PhilataConfig *config,
+                            const PhilataHttpRequest *request,
                             gchar **session_username,
                             gchar **session_token)
 {
@@ -649,12 +649,12 @@ request_authenticated_admin(const PhilatelistConfig *config,
   *session_username = NULL;
   *session_token = NULL;
 
-  cookie = request_raw_cookie_value(request, "philatelist_session");
+  cookie = request_raw_cookie_value(request, "philata_session");
   if (cookie == NULL) {
     return FALSE;
   }
 
-  if (!philatelist_session_split_cookie_value(cookie,
+  if (!philata_session_split_cookie_value(cookie,
                                             &auth_session_token,
                                             &csrf_token,
                                             &error)) {
@@ -677,7 +677,7 @@ request_authenticated_admin(const PhilatelistConfig *config,
 }
 
 gboolean
-request_csrf_token_matches_session(const PhilatelistHttpRequest *request,
+request_csrf_token_matches_session(const PhilataHttpRequest *request,
                                    const gchar *session_cookie)
 {
   gchar *form_token = NULL;
@@ -690,7 +690,7 @@ request_csrf_token_matches_session(const PhilatelistHttpRequest *request,
     return FALSE;
   }
 
-  if (!philatelist_session_split_cookie_value(session_cookie,
+  if (!philata_session_split_cookie_value(session_cookie,
                                              &cookie_session_token,
                                              &cookie_csrf_token,
                                              &error)) {
@@ -709,14 +709,14 @@ request_csrf_token_matches_session(const PhilatelistHttpRequest *request,
 }
 
 static gboolean
-dispatch_request_inner(const PhilatelistConfig *config,
-                       const PhilatelistHttpRequest *request,
-                       PhilatelistHttpResponse *response);
+dispatch_request_inner(const PhilataConfig *config,
+                       const PhilataHttpRequest *request,
+                       PhilataHttpResponse *response);
 
 /* 统一注入 HTTP 安全响应头（§6 防 XSS 等）。站点无 JS、无外置 CSS，故 script-src 'none'
  * 最大化 XSS 纵深防御；style-src 仅为 honeypot 的内联样式放开 'unsafe-inline'。 */
 static void
-apply_security_headers(PhilatelistHttpResponse *response)
+apply_security_headers(PhilataHttpResponse *response)
 {
   set_response_header(response, "Content-Security-Policy",
                       "default-src 'self'; img-src 'self'; script-src 'none'; "
@@ -728,9 +728,9 @@ apply_security_headers(PhilatelistHttpResponse *response)
 }
 
 gboolean
-philatelist_http_dispatch_request(const PhilatelistConfig *config,
-                                  const PhilatelistHttpRequest *request,
-                                  PhilatelistHttpResponse *response)
+philata_http_dispatch_request(const PhilataConfig *config,
+                                  const PhilataHttpRequest *request,
+                                  PhilataHttpResponse *response)
 {
   gboolean ok = dispatch_request_inner(config, request, response);
 
@@ -741,9 +741,9 @@ philatelist_http_dispatch_request(const PhilatelistConfig *config,
 }
 
 static gboolean
-dispatch_request_inner(const PhilatelistConfig *config,
-                       const PhilatelistHttpRequest *request,
-                       PhilatelistHttpResponse *response)
+dispatch_request_inner(const PhilataConfig *config,
+                       const PhilataHttpRequest *request,
+                       PhilataHttpResponse *response)
 {
   gchar *username = NULL;
   gchar *password = NULL;
@@ -758,10 +758,10 @@ dispatch_request_inner(const PhilatelistConfig *config,
   g_return_val_if_fail(request->path != NULL, FALSE);
   g_return_val_if_fail(response != NULL, FALSE);
 
-  *response = (PhilatelistHttpResponse) { 0 };
+  *response = (PhilataHttpResponse) { 0 };
 
   /* 依据请求语言协商并设置本线程 locale（§5.5）；各页面渲染据此选择 UI 语言。 */
-  philatelist_render_apply_request_locale(request->accept_language);
+  philata_render_apply_request_locale(request->accept_language);
 
   /* 健康检查端点（§8）：无认证，返回 JSON 状态，供负载均衡/监控探活。 */
   if (g_strcmp0(request->method, "GET") == 0 &&
@@ -775,7 +775,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
    * 用 no-cache 让浏览器每次校验——主题/CSS 变更后即时可见，避免旧样式被长期缓存。 */
   if (g_strcmp0(request->method, "GET") == 0 &&
       g_strcmp0(request->path, "/assets/theme.css") == 0) {
-    gchar *css = philatelist_render_theme_css();
+    gchar *css = philata_render_theme_css();
     set_binary_response(response, 200, "text/css; charset=utf-8",
                         (guint8 *) css, css != NULL ? strlen(css) : 0);
     set_response_header(response, "Cache-Control", "no-cache");
@@ -783,44 +783,44 @@ dispatch_request_inner(const PhilatelistConfig *config,
   }
   if (g_strcmp0(request->method, "GET") == 0) {
     if (g_strcmp0(request->path, "/") == 0) {
-      philatelist_handler_homepage(config, response);
+      philata_handler_homepage(config, response);
       return TRUE;
     }
     if (g_strcmp0(request->path, "/collections") == 0) {
-      philatelist_handler_collections(config, response);
+      philata_handler_collections(config, response);
       return TRUE;
     }
     if (g_strcmp0(request->path, "/search") == 0) {
-      philatelist_handler_search(config, request, response);
+      philata_handler_search(config, request, response);
       return TRUE;
     }
     if (g_strcmp0(request->path, "/tags") == 0) {
-      philatelist_handler_tags(config, response);
+      philata_handler_tags(config, response);
       return TRUE;
     }
     if (g_str_has_prefix(request->path, "/tags/")) {
-      philatelist_handler_tag_detail(config, request, response);
+      philata_handler_tag_detail(config, request, response);
       return TRUE;
     }
     if (g_str_has_prefix(request->path, "/collections/")) {
-      philatelist_handler_collection_detail(config, request, response);
+      philata_handler_collection_detail(config, request, response);
       return TRUE;
     }
     if (g_str_has_prefix(request->path, "/stamps/")) {
-      philatelist_handler_stamp_detail(config, request, response);
+      philata_handler_stamp_detail(config, request, response);
       return TRUE;
     }
     if (g_str_has_prefix(request->path, "/share/")) {
-      philatelist_handler_share_view(config, request, response);
+      philata_handler_share_view(config, request, response);
       return TRUE;
     }
     if (g_str_has_prefix(request->path, "/media/")) {
-      philatelist_handler_media(config, request, response);
+      philata_handler_media(config, request, response);
       return TRUE;
     }
 
     if (g_strcmp0(request->path, "/admin/login") == 0) {
-      philatelist_handler_admin_login_get(config, response);
+      philata_handler_admin_login_get(config, response);
       return TRUE;
     }
 
@@ -829,7 +829,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
         set_redirect_response(response, 303, "/admin/login");
         return TRUE;
       }
-      philatelist_handler_admin_dashboard(config, request, response, session_username);
+      philata_handler_admin_dashboard(config, request, response, session_username);
       g_free(session_username);
       return TRUE;
     }
@@ -839,7 +839,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
         set_redirect_response(response, 303, "/admin/login");
         return TRUE;
       }
-      philatelist_handler_admin_comments(config, request, response);
+      philata_handler_admin_comments(config, request, response);
       g_free(session_username);
       return TRUE;
     }
@@ -849,7 +849,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
         set_redirect_response(response, 303, "/admin/login");
         return TRUE;
       }
-      philatelist_handler_admin_collection_new(config, request, response);
+      philata_handler_admin_collection_new(config, request, response);
       g_free(session_username);
       return TRUE;
     }
@@ -861,7 +861,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
       if (!request_session_username(config, request, &session_username)) {
         g_free(slug); set_redirect_response(response, 303, "/admin/login"); return TRUE;
       }
-      philatelist_handler_admin_collection_edit(config, request, response, slug);
+      philata_handler_admin_collection_edit(config, request, response, slug);
       g_free(session_username); g_free(slug); return TRUE;
     }
 
@@ -872,7 +872,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
       if (!request_session_username(config, request, &session_username)) {
         g_free(slug); set_redirect_response(response, 303, "/admin/login"); return TRUE;
       }
-      philatelist_handler_admin_collection_history(config, request, response, slug);
+      philata_handler_admin_collection_history(config, request, response, slug);
       g_free(session_username); g_free(slug); return TRUE;
     }
 
@@ -883,7 +883,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
       if (!request_session_username(config, request, &session_username)) {
         g_free(slug); set_redirect_response(response, 303, "/admin/login"); return TRUE;
       }
-      philatelist_handler_admin_share_new(config, request, response, slug);
+      philata_handler_admin_share_new(config, request, response, slug);
       g_free(session_username); g_free(slug); return TRUE;
     }
 
@@ -894,7 +894,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
       if (!request_session_username(config, request, &session_username)) {
         g_free(slug); set_redirect_response(response, 303, "/admin/login"); return TRUE;
       }
-      philatelist_handler_admin_stamp_new(config, request, response, slug);
+      philata_handler_admin_stamp_new(config, request, response, slug);
       g_free(session_username); g_free(slug); return TRUE;
     }
 
@@ -905,7 +905,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
       if (!request_session_username(config, request, &session_username)) {
         g_free(id_text); set_redirect_response(response, 303, "/admin/login"); return TRUE;
       }
-      philatelist_handler_admin_tag_new(config, request, response, id_text);
+      philata_handler_admin_tag_new(config, request, response, id_text);
       g_free(session_username); g_free(id_text); return TRUE;
     }
 
@@ -914,14 +914,14 @@ dispatch_request_inner(const PhilatelistConfig *config,
         set_redirect_response(response, 303, "/admin/login");
         return TRUE;
       }
-      philatelist_handler_admin_backup_get(config, request, response);
+      philata_handler_admin_backup_get(config, request, response);
       g_free(session_username);
       return TRUE;
     }
   }
 
   if (g_strcmp0(request->method, "POST") == 0 && g_strcmp0(request->path, "/admin/login") == 0) {
-    philatelist_handler_admin_login_post(config, request, response);
+    philata_handler_admin_login_post(config, request, response);
     return TRUE;
   }
 
@@ -934,18 +934,18 @@ dispatch_request_inner(const PhilatelistConfig *config,
       return TRUE;
     }
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "请求无效", "CSRF 校验失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "请求无效", "CSRF 校验失败"));
       g_free(session_username);
       g_free(csrf_token);
       return TRUE;
     }
-    philatelist_handler_admin_backup_post(config, request, response, csrf_token);
+    philata_handler_admin_backup_post(config, request, response, csrf_token);
     g_free(session_username);
     g_free(csrf_token);
     return TRUE;
   }
   if (g_strcmp0(request->method, "POST") == 0 && g_str_has_prefix(request->path, "/share/")) {
-    philatelist_handler_share_post(config, request, response);
+    philata_handler_share_post(config, request, response);
     return TRUE;
   }
 
@@ -955,7 +955,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     const gchar *id_start = request->path + strlen("/stamps/");
     gsize id_length = strlen(request->path) - strlen("/stamps/") - strlen("/comments");
     gchar *id_text = g_strndup(id_start, id_length);
-    philatelist_handler_stamp_comment_post(config, request, response, id_text);
+    philata_handler_stamp_comment_post(config, request, response, id_text);
     g_free(id_text);
     return TRUE;
   }
@@ -973,14 +973,14 @@ dispatch_request_inner(const PhilatelistConfig *config,
       return TRUE;
     }
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(id_text);
       return TRUE;
     }
 
-    philatelist_handler_admin_comment_moderate_post(config, request, response, id_text);
+    philata_handler_admin_comment_moderate_post(config, request, response, id_text);
     g_free(session_username);
     g_free(csrf_token);
     g_free(id_text);
@@ -1003,17 +1003,17 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(id_text);
       return TRUE;
     }
 
-    if (!philatelist_input_parse_uint64(id_text, &revision_id, &error) ||
-        !philatelist_collection_restore_revision(config, (gint64) revision_id, &restored, &error)) {
+    if (!philata_input_parse_uint64(id_text, &revision_id, &error) ||
+        !philata_collection_restore_revision(config, (gint64) revision_id, &restored, &error)) {
       g_clear_error(&error);
-      set_html_response(response, 400, philatelist_render_error_page(400, "请求无效", "请求参数无效"));
+      set_html_response(response, 400, philata_render_error_page(400, "请求无效", "请求参数无效"));
     } else {
       set_redirect_response(response, 303, "/admin");
     }
@@ -1030,7 +1030,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     const gchar *slug_start = request->path + strlen("/admin/collections/");
     gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/shares");
     gchar *slug = g_strndup(slug_start, slug_length);
-    PhilatelistCollection *collection = NULL;
+    PhilataCollection *collection = NULL;
     gchar *share_password = NULL;
     gchar *share_token = NULL;
     gchar *share_path = NULL;
@@ -1042,7 +1042,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(slug);
@@ -1051,10 +1051,10 @@ dispatch_request_inner(const PhilatelistConfig *config,
 
     share_password = request_form_value(request, "password");
     if (config != NULL &&
-        philatelist_collection_get_by_slug(config, slug, &collection, &error) &&
+        philata_collection_get_by_slug(config, slug, &collection, &error) &&
         collection != NULL &&
         share_password != NULL &&
-        philatelist_share_create_collection_link(config,
+        philata_share_create_collection_link(config,
                                                 collection->id,
                                                 share_password,
                                                 NULL,
@@ -1062,18 +1062,18 @@ dispatch_request_inner(const PhilatelistConfig *config,
                                                 &error) &&
         share_token != NULL) {
       share_path = g_strdup_printf("/share/%s", share_token);
-      set_html_response(response, 200, philatelist_render_admin_share_created(collection, share_path));
+      set_html_response(response, 200, philata_render_admin_share_created(collection, share_path));
     } else {
       const gchar *message = error != NULL ? error->message : "invalid share request";
       if (collection != NULL) {
-        set_html_response(response, 400, philatelist_render_admin_share_form(collection, message, csrf_token));
+        set_html_response(response, 400, philata_render_admin_share_form(collection, message, csrf_token));
       } else {
-        set_html_response(response, 404, philatelist_render_error_page(404, "未找到", "页面不存在"));
+        set_html_response(response, 404, philata_render_error_page(404, "未找到", "页面不存在"));
       }
       g_clear_error(&error);
     }
 
-    philatelist_collection_free(collection);
+    philata_collection_free(collection);
     g_free(session_username);
     g_free(csrf_token);
     g_free(slug);
@@ -1093,7 +1093,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     gchar *title = NULL;
     gchar *description = NULL;
     gboolean updated = FALSE;
-    PhilatelistCollection *collection = NULL;
+    PhilataCollection *collection = NULL;
 
     if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
       g_free(current_slug);
@@ -1102,7 +1102,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(current_slug);
@@ -1114,11 +1114,11 @@ dispatch_request_inner(const PhilatelistConfig *config,
     description = request_form_value(request, "description");
 
     if (config != NULL &&
-        philatelist_collection_get_by_slug(config, current_slug, &collection, &error) &&
+        philata_collection_get_by_slug(config, current_slug, &collection, &error) &&
         collection != NULL &&
         new_slug != NULL &&
         title != NULL &&
-        philatelist_collection_update(config,
+        philata_collection_update(config,
                                       current_slug,
                                       new_slug,
                                       title,
@@ -1132,7 +1132,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
       const gchar *message = error != NULL ? error->message : "invalid collection";
       if (collection == NULL && config != NULL) {
         g_clear_error(&error);
-        set_html_response(response, 404, philatelist_render_error_page(404, "未找到", "页面不存在"));
+        set_html_response(response, 404, philata_render_error_page(404, "未找到", "页面不存在"));
       } else {
         if (collection != NULL) {
           g_free(collection->slug);
@@ -1145,17 +1145,17 @@ dispatch_request_inner(const PhilatelistConfig *config,
         }
         set_html_response(response,
                           error != NULL &&
-                          g_error_matches(error, PHILATELIST_COLLECTION_ERROR, PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS)
+                          g_error_matches(error, PHILATA_COLLECTION_ERROR, PHILATA_COLLECTION_ERROR_ALREADY_EXISTS)
                             ? 409
                             : 400,
-                          philatelist_render_admin_collection_edit_form(collection,
+                          philata_render_admin_collection_edit_form(collection,
                                                                         message,
                                                                         csrf_token));
         g_clear_error(&error);
       }
     }
 
-    philatelist_collection_free(collection);
+    philata_collection_free(collection);
     g_free(session_username);
     g_free(csrf_token);
     g_free(current_slug);
@@ -1171,7 +1171,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     const gchar *slug_start = request->path + strlen("/admin/collections/");
     gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/delete");
     gchar *slug = g_strndup(slug_start, slug_length);
-    PhilatelistCollection *collection = NULL;
+    PhilataCollection *collection = NULL;
     GPtrArray *stamps = NULL;
     gboolean deleted = FALSE;
 
@@ -1182,7 +1182,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(slug);
@@ -1190,23 +1190,23 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (config != NULL &&
-        philatelist_collection_get_by_slug(config, slug, &collection, &error) &&
+        philata_collection_get_by_slug(config, slug, &collection, &error) &&
         collection != NULL) {
-      stamps = philatelist_stamp_list_for_collection(config, collection->id, &error);
+      stamps = philata_stamp_list_for_collection(config, collection->id, &error);
       g_clear_error(&error);
     } else {
       g_clear_error(&error);
     }
 
-    if (!philatelist_collection_delete(config, slug, &deleted, &error)) {
+    if (!philata_collection_delete(config, slug, &deleted, &error)) {
       g_clear_error(&error);
-      set_html_response(response, 500, philatelist_render_error_page(500, "服务器错误", "服务器内部错误"));
+      set_html_response(response, 500, philata_render_error_page(500, "服务器错误", "服务器内部错误"));
     } else {
       if (deleted && stamps != NULL) {
         for (guint i = 0; i < stamps->len; i++) {
-          PhilatelistStamp *stamp = g_ptr_array_index(stamps, i);
+          PhilataStamp *stamp = g_ptr_array_index(stamps, i);
           if (stamp != NULL && stamp->image_path != NULL && stamp->image_path[0] != '\0') {
-            gchar *absolute_path = philatelist_storage_absolute_path(config, stamp->image_path);
+            gchar *absolute_path = philata_storage_absolute_path(config, stamp->image_path);
             if (absolute_path != NULL) {
               g_remove(absolute_path);
               g_free(absolute_path);
@@ -1220,7 +1220,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     if (stamps != NULL) {
       g_ptr_array_unref(stamps);
     }
-    philatelist_collection_free(collection);
+    philata_collection_free(collection);
     g_free(session_username);
     g_free(csrf_token);
     g_free(slug);
@@ -1236,15 +1236,15 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       return TRUE;
     }
 
-    if (!philatelist_session_revoke(config, csrf_token, &error)) {
+    if (!philata_session_revoke(config, csrf_token, &error)) {
       g_clear_error(&error);
-      set_html_response(response, 500, philatelist_render_error_page(500, "服务器错误", "服务器内部错误"));
+      set_html_response(response, 500, philata_render_error_page(500, "服务器错误", "服务器内部错误"));
       g_free(session_username);
       g_free(csrf_token);
       return TRUE;
@@ -1270,7 +1270,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       return TRUE;
@@ -1281,7 +1281,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     description = request_form_value(request, "description");
 
     if (slug == NULL || title == NULL ||
-        !philatelist_collection_create(config,
+        !philata_collection_create(config,
                                        slug,
                                        title,
                                        description != NULL ? description : "",
@@ -1291,10 +1291,10 @@ dispatch_request_inner(const PhilatelistConfig *config,
       const gchar *message = error != NULL ? error->message : "invalid collection";
       set_html_response(response,
                         error != NULL &&
-                        g_error_matches(error, PHILATELIST_COLLECTION_ERROR, PHILATELIST_COLLECTION_ERROR_ALREADY_EXISTS)
+                        g_error_matches(error, PHILATA_COLLECTION_ERROR, PHILATA_COLLECTION_ERROR_ALREADY_EXISTS)
                           ? 409
                           : 400,
-                        philatelist_render_admin_collection_form(message,
+                        philata_render_admin_collection_form(message,
                                                                  slug,
                                                                  title,
                                                                  description,
@@ -1322,7 +1322,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     gchar *collection_slug = NULL;
     gchar *title = NULL;
     gchar *description = NULL;
-    PhilatelistCollection *collection = NULL;
+    PhilataCollection *collection = NULL;
     GPtrArray *uploads = NULL;
     guint created = 0;
     guint i;
@@ -1333,7 +1333,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       return TRUE;
@@ -1345,16 +1345,16 @@ dispatch_request_inner(const PhilatelistConfig *config,
     uploads = request_file_values(request, "image");
 
     if (collection_slug == NULL || title == NULL ||
-        !philatelist_collection_get_by_slug(config, collection_slug, &collection, &error) ||
+        !philata_collection_get_by_slug(config, collection_slug, &collection, &error) ||
         collection == NULL ||
         uploads == NULL || uploads->len == 0) {
       const gchar *message = error != NULL ? error->message
                                            : "请选择收藏、填写标题并至少上传一张图片";
       set_html_response(response, 400,
-                        philatelist_render_admin_stamp_form(collection, message, title,
+                        philata_render_admin_stamp_form(collection, message, title,
                                                             description, NULL, csrf_token));
       g_clear_error(&error);
-      philatelist_collection_free(collection);
+      philata_collection_free(collection);
       g_free(session_username);
       g_free(csrf_token);
       g_free(collection_slug);
@@ -1366,7 +1366,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     /* 逐文件导入（批量/多文件上传，§4）：单文件用表单标题，多文件以文件名为标题。
      * best-effort：跳过无法存储/创建的文件，每张图自动提取 EXIF（§4.5）。 */
     for (i = 0; i < uploads->len; i++) {
-      PhilatelistHttpUpload *upload = g_ptr_array_index(uploads, i);
+      PhilataHttpUpload *upload = g_ptr_array_index(uploads, i);
       gchar *stored_image_path = NULL;
       gchar *stamp_title = NULL;
       gint64 new_stamp_id = 0;
@@ -1381,17 +1381,17 @@ dispatch_request_inner(const PhilatelistConfig *config,
         stamp_title = g_strdup(title);
       }
 
-      if (!philatelist_storage_store_image(config, upload->filename, upload->data->data,
+      if (!philata_storage_store_image(config, upload->filename, upload->data->data,
                                            upload->data->len, &stored_image_path, &error)) {
         g_clear_error(&error);
         g_free(stored_image_path);
         g_free(stamp_title);
         continue;
       }
-      if (!philatelist_stamp_create(config, collection->id, stamp_title,
+      if (!philata_stamp_create(config, collection->id, stamp_title,
                                     description != NULL ? description : "",
                                     stored_image_path, &new_stamp_id, &error)) {
-        gchar *absolute_path = philatelist_storage_absolute_path(config, stored_image_path);
+        gchar *absolute_path = philata_storage_absolute_path(config, stored_image_path);
         if (absolute_path != NULL) {
           g_remove(absolute_path);
           g_free(absolute_path);
@@ -1403,10 +1403,10 @@ dispatch_request_inner(const PhilatelistConfig *config,
       }
 
       if (new_stamp_id > 0) {
-        PhilatelistExif *exif = NULL;
-        if (philatelist_exif_extract(upload->data->data, upload->data->len, &exif, NULL)) {
-          philatelist_stamp_set_exif(config, new_stamp_id, exif, NULL);
-          philatelist_exif_free(exif);
+        PhilataExif *exif = NULL;
+        if (philata_exif_extract(upload->data->data, upload->data->len, &exif, NULL)) {
+          philata_stamp_set_exif(config, new_stamp_id, exif, NULL);
+          philata_exif_free(exif);
         }
       }
 
@@ -1417,9 +1417,9 @@ dispatch_request_inner(const PhilatelistConfig *config,
 
     if (created == 0) {
       set_html_response(response, 400,
-                        philatelist_render_admin_stamp_form(collection, "没有可导入的有效图片",
+                        philata_render_admin_stamp_form(collection, "没有可导入的有效图片",
                                                             title, description, NULL, csrf_token));
-      philatelist_collection_free(collection);
+      philata_collection_free(collection);
       g_free(session_username);
       g_free(csrf_token);
       g_free(collection_slug);
@@ -1429,7 +1429,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     set_redirect_response(response, 303, g_strdup_printf("/collections/%s", collection->slug));
-    philatelist_collection_free(collection);
+    philata_collection_free(collection);
     g_free(session_username);
     g_free(csrf_token);
     g_free(collection_slug);
@@ -1446,7 +1446,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
                                strlen(request->path) - strlen("/admin/stamps/") - strlen("/tags"));
     gchar *category = NULL;
     gchar *value = NULL;
-    PhilatelistStamp *stamp = NULL;
+    PhilataStamp *stamp = NULL;
 
     if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
       g_free(id_text);
@@ -1455,7 +1455,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(id_text);
@@ -1465,19 +1465,19 @@ dispatch_request_inner(const PhilatelistConfig *config,
     category = request_form_value(request, "category");
     value = request_form_value(request, "value");
 
-    if (!philatelist_input_parse_uint64(id_text, &stamp_id, &error) ||
+    if (!philata_input_parse_uint64(id_text, &stamp_id, &error) ||
         config == NULL ||
-        !philatelist_stamp_get_by_id(config, (gint64) stamp_id, &stamp, &error) ||
+        !philata_stamp_get_by_id(config, (gint64) stamp_id, &stamp, &error) ||
         stamp == NULL ||
         category == NULL ||
         value == NULL ||
-        !philatelist_tag_attach_to_stamp(config, (gint64) stamp_id, category, value, NULL, &error)) {
+        !philata_tag_attach_to_stamp(config, (gint64) stamp_id, category, value, NULL, &error)) {
       const gchar *message = error != NULL ? error->message : "invalid tag";
       set_html_response(response,
                         400,
-                        philatelist_render_admin_tag_form(stamp, message, category, value, csrf_token));
+                        philata_render_admin_tag_form(stamp, message, category, value, csrf_token));
       g_clear_error(&error);
-      philatelist_stamp_free(stamp);
+      philata_stamp_free(stamp);
       g_free(session_username);
       g_free(csrf_token);
       g_free(id_text);
@@ -1487,7 +1487,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     set_redirect_response(response, 303, g_strdup_printf("/stamps/%" G_GINT64_FORMAT, (gint64) stamp_id));
-    philatelist_stamp_free(stamp);
+    philata_stamp_free(stamp);
     g_free(session_username);
     g_free(csrf_token);
     g_free(id_text);
@@ -1502,8 +1502,8 @@ dispatch_request_inner(const PhilatelistConfig *config,
     guint64 stamp_id = 0;
     gchar *id_text = g_strndup(request->path + strlen("/admin/stamps/"),
                                strlen(request->path) - strlen("/admin/stamps/") - strlen("/exif"));
-    PhilatelistStamp *stamp = NULL;
-    PhilatelistExif exif;
+    PhilataStamp *stamp = NULL;
+    PhilataExif exif;
 
     if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
       g_free(id_text);
@@ -1512,7 +1512,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     if (!request_csrf_token_matches_session(request, csrf_token)) {
-      set_html_response(response, 403, philatelist_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
       g_free(session_username);
       g_free(csrf_token);
       g_free(id_text);
@@ -1527,15 +1527,15 @@ dispatch_request_inner(const PhilatelistConfig *config,
     exif.gps_latitude = request_form_value(request, "exif_gps_latitude");
     exif.gps_longitude = request_form_value(request, "exif_gps_longitude");
 
-    if (!philatelist_input_parse_uint64(id_text, &stamp_id, &error) ||
+    if (!philata_input_parse_uint64(id_text, &stamp_id, &error) ||
         config == NULL ||
-        !philatelist_stamp_get_by_id(config, (gint64) stamp_id, &stamp, &error) ||
+        !philata_stamp_get_by_id(config, (gint64) stamp_id, &stamp, &error) ||
         stamp == NULL ||
-        !philatelist_stamp_set_exif(config, (gint64) stamp_id, &exif, &error)) {
+        !philata_stamp_set_exif(config, (gint64) stamp_id, &exif, &error)) {
       const gchar *message = error != NULL ? error->message : "invalid stamp";
-      set_html_response(response, 400, philatelist_render_error_page(400, "保存失败", message));
+      set_html_response(response, 400, philata_render_error_page(400, "保存失败", message));
       g_clear_error(&error);
-      philatelist_stamp_free(stamp);
+      philata_stamp_free(stamp);
       g_free(session_username);
       g_free(csrf_token);
       g_free(id_text);
@@ -1548,7 +1548,7 @@ dispatch_request_inner(const PhilatelistConfig *config,
     }
 
     set_redirect_response(response, 303, g_strdup_printf("/stamps/%" G_GINT64_FORMAT, (gint64) stamp_id));
-    philatelist_stamp_free(stamp);
+    philata_stamp_free(stamp);
     g_free(session_username);
     g_free(csrf_token);
     g_free(id_text);
@@ -1560,12 +1560,12 @@ dispatch_request_inner(const PhilatelistConfig *config,
     return TRUE;
   }
 
-  set_html_response(response, 404, philatelist_render_error_page(404, "未找到", "页面不存在"));
+  set_html_response(response, 404, philata_render_error_page(404, "未找到", "页面不存在"));
   return TRUE;
 }
 
 void
-philatelist_http_response_clear(PhilatelistHttpResponse *response)
+philata_http_response_clear(PhilataHttpResponse *response)
 {
   if (response == NULL) {
     return;
@@ -1578,11 +1578,11 @@ philatelist_http_response_clear(PhilatelistHttpResponse *response)
   response->body_length = 0;
 }
 
-PhilatelistHttpServer *
-philatelist_http_server_start(const PhilatelistConfig *config,
+PhilataHttpServer *
+philata_http_server_start(const PhilataConfig *config,
                               GError **error)
 {
-  PhilatelistHttpServer *server = NULL;
+  PhilataHttpServer *server = NULL;
   struct sockaddr_storage sockaddr = { 0 };
   socklen_t sockaddr_len = 0;
 
@@ -1595,7 +1595,7 @@ philatelist_http_server_start(const PhilatelistConfig *config,
     return NULL;
   }
 
-  server = g_new0(PhilatelistHttpServer, 1);
+  server = g_new0(PhilataHttpServer, 1);
   server->config = config;
   server->daemon = MHD_start_daemon(MHD_USE_INTERNAL_POLLING_THREAD,
                                     config->http_port,
@@ -1612,7 +1612,7 @@ philatelist_http_server_start(const PhilatelistConfig *config,
                                     MHD_OPTION_END);
   if (server->daemon == NULL) {
     g_set_error(error,
-                g_quark_from_static_string("philatelist-http-server-error"),
+                g_quark_from_static_string("philata-http-server-error"),
                 1,
                 "failed to start HTTP server on port %u",
                 config->http_port);
@@ -1624,7 +1624,7 @@ philatelist_http_server_start(const PhilatelistConfig *config,
 }
 
 void
-philatelist_http_server_stop(PhilatelistHttpServer *server)
+philata_http_server_stop(PhilataHttpServer *server)
 {
   if (server == NULL) {
     return;

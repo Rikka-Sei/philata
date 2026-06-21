@@ -1,46 +1,46 @@
-#include "philatelist/orm.h"
+#include "philata/orm.h"
 
 #include <libgda/sql-parser/gda-sql-parser.h>
 
 #include "orm_pool.h"
 
-struct _PhilatelistOrm {
+struct _PhilataOrm {
   GdaConnection *connection;
   gchar *provider_name;
 };
 
 gboolean
-philatelist_orm_validate_config(const PhilatelistConfig *config,
+philata_orm_validate_config(const PhilataConfig *config,
                                 GError **error)
 {
   if (config == NULL) {
     g_set_error(error,
-                PHILATELIST_ORM_ERROR,
-                PHILATELIST_ORM_ERROR_INVALID_CONFIG,
+                PHILATA_ORM_ERROR,
+                PHILATA_ORM_ERROR_INVALID_CONFIG,
                 "configuration is required");
     return FALSE;
   }
 
   switch (config->db_backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE:
+    case PHILATA_DB_BACKEND_SQLITE:
       if (config->sqlite_path == NULL || config->sqlite_path[0] == '\0') {
         g_set_error(error,
-                    PHILATELIST_ORM_ERROR,
-                    PHILATELIST_ORM_ERROR_INVALID_CONFIG,
+                    PHILATA_ORM_ERROR,
+                    PHILATA_ORM_ERROR_INVALID_CONFIG,
                     "sqlite backend requires sqlite_path");
         return FALSE;
       }
       return TRUE;
 
-    case PHILATELIST_DB_BACKEND_MARIADB:
+    case PHILATA_DB_BACKEND_MARIADB:
       if (config->mariadb_host == NULL || config->mariadb_host[0] == '\0' ||
           config->mariadb_port == 0 ||
           config->mariadb_database == NULL || config->mariadb_database[0] == '\0' ||
           config->mariadb_user == NULL || config->mariadb_user[0] == '\0' ||
           config->mariadb_password == NULL) {
         g_set_error(error,
-                    PHILATELIST_ORM_ERROR,
-                    PHILATELIST_ORM_ERROR_INVALID_CONFIG,
+                    PHILATA_ORM_ERROR,
+                    PHILATA_ORM_ERROR_INVALID_CONFIG,
                     "mysql backend requires host, port, database, user and password");
         return FALSE;
       }
@@ -48,22 +48,22 @@ philatelist_orm_validate_config(const PhilatelistConfig *config,
 
     default:
       g_set_error(error,
-                  PHILATELIST_ORM_ERROR,
-                  PHILATELIST_ORM_ERROR_INVALID_CONFIG,
+                  PHILATA_ORM_ERROR,
+                  PHILATA_ORM_ERROR_INVALID_CONFIG,
                   "unsupported database backend");
       return FALSE;
   }
 }
 
 gchar *
-philatelist_orm_describe_target(const PhilatelistConfig *config)
+philata_orm_describe_target(const PhilataConfig *config)
 {
   g_return_val_if_fail(config != NULL, g_strdup("unknown://"));
 
   switch (config->db_backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE:
+    case PHILATA_DB_BACKEND_SQLITE:
       return g_strdup_printf("sqlite://%s", config->sqlite_path != NULL ? config->sqlite_path : "");
-    case PHILATELIST_DB_BACKEND_MARIADB:
+    case PHILATA_DB_BACKEND_MARIADB:
       /* libgda 的 provider 名是 MySQL，这里统一用 mysql:// 表示实际连接目标。 */
       return g_strdup_printf("mysql://%s@%s:%u/%s",
                              config->mariadb_user != NULL ? config->mariadb_user : "",
@@ -76,10 +76,10 @@ philatelist_orm_describe_target(const PhilatelistConfig *config)
 }
 
 static gchar *
-build_connection_string(const PhilatelistConfig *config)
+build_connection_string(const PhilataConfig *config)
 {
   switch (config->db_backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE: {
+    case PHILATA_DB_BACKEND_SQLITE: {
       gchar *dir = g_path_get_dirname(config->sqlite_path);
       gchar *base = g_path_get_basename(config->sqlite_path);
       gchar *dot = strrchr(base, '.');
@@ -94,7 +94,7 @@ build_connection_string(const PhilatelistConfig *config)
       g_free(base);
       return cnc_string;
     }
-    case PHILATELIST_DB_BACKEND_MARIADB:
+    case PHILATA_DB_BACKEND_MARIADB:
       return g_strdup_printf("HOST=%s;PORT=%u;DB_NAME=%s",
                              config->mariadb_host,
                              config->mariadb_port,
@@ -105,12 +105,12 @@ build_connection_string(const PhilatelistConfig *config)
 }
 
 static gchar *
-build_auth_string(const PhilatelistConfig *config)
+build_auth_string(const PhilataConfig *config)
 {
   switch (config->db_backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE:
+    case PHILATA_DB_BACKEND_SQLITE:
       return NULL;
-    case PHILATELIST_DB_BACKEND_MARIADB:
+    case PHILATA_DB_BACKEND_MARIADB:
       return g_strdup_printf("USERNAME=%s;PASSWORD=%s",
                              config->mariadb_user,
                              config->mariadb_password);
@@ -120,12 +120,12 @@ build_auth_string(const PhilatelistConfig *config)
 }
 
 const gchar *
-philatelist_orm_provider_name_for_backend(PhilatelistDbBackend backend)
+philata_orm_provider_name_for_backend(PhilataDbBackend backend)
 {
   switch (backend) {
-    case PHILATELIST_DB_BACKEND_SQLITE:
+    case PHILATA_DB_BACKEND_SQLITE:
       return "SQLite";
-    case PHILATELIST_DB_BACKEND_MARIADB:
+    case PHILATA_DB_BACKEND_MARIADB:
       return "MySQL";
     default:
       return NULL;
@@ -133,45 +133,45 @@ philatelist_orm_provider_name_for_backend(PhilatelistDbBackend backend)
 }
 
 GQuark
-philatelist_orm_error_quark(void)
+philata_orm_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-orm-error");
+  return g_quark_from_static_string("philata-orm-error");
 }
 
-PhilatelistOrm *
-philatelist_orm_open(const PhilatelistConfig *config,
+PhilataOrm *
+philata_orm_open(const PhilataConfig *config,
                      GError **error)
 {
-  if (philatelist_orm_pool_is_active())
-    return philatelist_orm_pool_acquire(error);
-  return philatelist_orm_open_raw(config, error);
+  if (philata_orm_pool_is_active())
+    return philata_orm_pool_acquire(error);
+  return philata_orm_open_raw(config, error);
 }
 
-PhilatelistOrm *
-philatelist_orm_open_raw(const PhilatelistConfig *config,
+PhilataOrm *
+philata_orm_open_raw(const PhilataConfig *config,
                          GError **error)
 {
-  PhilatelistOrm *orm = NULL;
+  PhilataOrm *orm = NULL;
   const gchar *provider_name = NULL;
   gchar *cnc_string = NULL;
   gchar *auth_string = NULL;
 
-  if (!philatelist_orm_validate_config(config, error)) {
+  if (!philata_orm_validate_config(config, error)) {
     return NULL;
   }
 
-  provider_name = philatelist_orm_provider_name_for_backend(config->db_backend);
+  provider_name = philata_orm_provider_name_for_backend(config->db_backend);
   if (provider_name == NULL) {
     g_set_error(error,
-                PHILATELIST_ORM_ERROR,
-                PHILATELIST_ORM_ERROR_NO_PROVIDER,
+                PHILATA_ORM_ERROR,
+                PHILATA_ORM_ERROR_NO_PROVIDER,
                 "no provider configured for backend");
     return NULL;
   }
 
   cnc_string = build_connection_string(config);
   auth_string = build_auth_string(config);
-  orm = g_new0(PhilatelistOrm, 1);
+  orm = g_new0(PhilataOrm, 1);
   orm->provider_name = g_strdup(provider_name);
   orm->connection = gda_connection_open_from_string(provider_name,
                                                     cnc_string,
@@ -191,21 +191,21 @@ philatelist_orm_open_raw(const PhilatelistConfig *config,
 }
 
 const gchar *
-philatelist_orm_provider_name(const PhilatelistOrm *orm)
+philata_orm_provider_name(const PhilataOrm *orm)
 {
   g_return_val_if_fail(orm != NULL, NULL);
   return orm->provider_name;
 }
 
 GdaConnection *
-philatelist_orm_connection(const PhilatelistOrm *orm)
+philata_orm_connection(const PhilataOrm *orm)
 {
   g_return_val_if_fail(orm != NULL, NULL);
   return orm->connection;
 }
 
 GdaStatement *
-philatelist_orm_parse_statement(PhilatelistOrm *orm,
+philata_orm_parse_statement(PhilataOrm *orm,
                                 const gchar *sql,
                                 GdaSet **params,
                                 GError **error)
@@ -218,8 +218,8 @@ philatelist_orm_parse_statement(PhilatelistOrm *orm,
   stmt = gda_connection_parse_sql_string(orm->connection, sql, params, error);
   if (stmt == NULL && error != NULL && *error == NULL) {
     g_set_error(error,
-                PHILATELIST_ORM_ERROR,
-                PHILATELIST_ORM_ERROR_PREPARE_FAILED,
+                PHILATA_ORM_ERROR,
+                PHILATA_ORM_ERROR_PREPARE_FAILED,
                 "failed to parse SQL statement");
   }
 
@@ -227,7 +227,7 @@ philatelist_orm_parse_statement(PhilatelistOrm *orm,
 }
 
 gint
-philatelist_orm_execute_non_select(PhilatelistOrm *orm,
+philata_orm_execute_non_select(PhilataOrm *orm,
                                    const gchar *sql,
                                    GError **error)
 {
@@ -241,7 +241,7 @@ philatelist_orm_execute_non_select(PhilatelistOrm *orm,
 }
 
 GdaDataModel *
-philatelist_orm_execute_select(PhilatelistOrm *orm,
+philata_orm_execute_select(PhilataOrm *orm,
                                const gchar *sql,
                                GError **error)
 {
@@ -252,7 +252,7 @@ philatelist_orm_execute_select(PhilatelistOrm *orm,
 }
 
 GdaDataModel *
-philatelist_orm_statement_execute_select(PhilatelistOrm *orm,
+philata_orm_statement_execute_select(PhilataOrm *orm,
                                          GdaStatement *stmt,
                                          GdaSet *params,
                                          GError **error)
@@ -264,7 +264,7 @@ philatelist_orm_statement_execute_select(PhilatelistOrm *orm,
 }
 
 gint
-philatelist_orm_statement_execute_non_select(PhilatelistOrm *orm,
+philata_orm_statement_execute_non_select(PhilataOrm *orm,
                                              GdaStatement *stmt,
                                              GdaSet *params,
                                              GError **error)
@@ -276,7 +276,7 @@ philatelist_orm_statement_execute_non_select(PhilatelistOrm *orm,
 }
 
 gboolean
-philatelist_orm_non_select_succeeded(gint changed_rows)
+philata_orm_non_select_succeeded(gint changed_rows)
 {
   /* libgda 用 -2 表示“执行成功，但后端没有返回受影响行数”。
    * 对迁移 DDL 这类语句来说，这也是成功，只有 -1 才是失败。 */
@@ -284,7 +284,7 @@ philatelist_orm_non_select_succeeded(gint changed_rows)
 }
 
 gboolean
-philatelist_orm_execute_batch_sql(PhilatelistOrm *orm,
+philata_orm_execute_batch_sql(PhilataOrm *orm,
                                   const gchar *sql,
                                   GError **error)
 {
@@ -311,8 +311,8 @@ philatelist_orm_execute_batch_sql(PhilatelistOrm *orm,
   for (const GSList *node = statements; node != NULL; node = node->next) {
     GdaStatement *stmt = node->data;
 
-    if (!philatelist_orm_non_select_succeeded(
-          philatelist_orm_statement_execute_non_select(orm, stmt, NULL, error))) {
+    if (!philata_orm_non_select_succeeded(
+          philata_orm_statement_execute_non_select(orm, stmt, NULL, error))) {
       g_object_unref(batch);
       return FALSE;
     }
@@ -323,7 +323,7 @@ philatelist_orm_execute_batch_sql(PhilatelistOrm *orm,
 }
 
 gboolean
-philatelist_orm_begin(PhilatelistOrm *orm,
+philata_orm_begin(PhilataOrm *orm,
                       GError **error)
 {
   g_return_val_if_fail(orm != NULL, FALSE);
@@ -331,7 +331,7 @@ philatelist_orm_begin(PhilatelistOrm *orm,
 }
 
 gboolean
-philatelist_orm_commit(PhilatelistOrm *orm,
+philata_orm_commit(PhilataOrm *orm,
                        GError **error)
 {
   g_return_val_if_fail(orm != NULL, FALSE);
@@ -339,7 +339,7 @@ philatelist_orm_commit(PhilatelistOrm *orm,
 }
 
 gint64
-philatelist_orm_value_as_int64(const GValue *value)
+philata_orm_value_as_int64(const GValue *value)
 {
   if (value == NULL) {
     return 0;
@@ -368,7 +368,7 @@ philatelist_orm_value_as_int64(const GValue *value)
 }
 
 gchar *
-philatelist_orm_value_dup_string(const GValue *value)
+philata_orm_value_dup_string(const GValue *value)
 {
   if (value == NULL) {
     return g_strdup("");
@@ -378,7 +378,7 @@ philatelist_orm_value_dup_string(const GValue *value)
 }
 
 void
-philatelist_orm_rollback(PhilatelistOrm *orm)
+philata_orm_rollback(PhilataOrm *orm)
 {
   GError *error = NULL;
 
@@ -391,14 +391,14 @@ philatelist_orm_rollback(PhilatelistOrm *orm)
 }
 
 void
-philatelist_orm_close(PhilatelistOrm *orm)
+philata_orm_close(PhilataOrm *orm)
 {
   if (orm == NULL) {
     return;
   }
 
-  if (philatelist_orm_pool_is_active()) {
-    philatelist_orm_pool_release(orm);
+  if (philata_orm_pool_is_active()) {
+    philata_orm_pool_release(orm);
     return;
   }
 
@@ -422,8 +422,8 @@ bind_value(GdaSet *params,
   holder = gda_set_get_holder(params, name);
   if (holder == NULL) {
     g_set_error(error,
-                PHILATELIST_ORM_ERROR,
-                PHILATELIST_ORM_ERROR_PREPARE_FAILED,
+                PHILATA_ORM_ERROR,
+                PHILATA_ORM_ERROR_PREPARE_FAILED,
                 "no holder found for '%s'", name);
     return FALSE;
   }
@@ -432,8 +432,8 @@ bind_value(GdaSet *params,
 
   if (!gda_holder_is_valid(holder) && error != NULL && *error == NULL) {
     g_set_error(error,
-                PHILATELIST_ORM_ERROR,
-                PHILATELIST_ORM_ERROR_EXECUTE_FAILED,
+                PHILATA_ORM_ERROR,
+                PHILATA_ORM_ERROR_EXECUTE_FAILED,
                 "failed to bind '%s'", name);
     return FALSE;
   }
@@ -442,7 +442,7 @@ bind_value(GdaSet *params,
 }
 
 gboolean
-philatelist_orm_bind_string(GdaSet *params,
+philata_orm_bind_string(GdaSet *params,
                             const gchar *name,
                             const gchar *value,
                             GError **error)
@@ -454,8 +454,8 @@ philatelist_orm_bind_string(GdaSet *params,
 
   if (value == NULL) {
     g_set_error(error,
-                PHILATELIST_ORM_ERROR,
-                PHILATELIST_ORM_ERROR_PREPARE_FAILED,
+                PHILATA_ORM_ERROR,
+                PHILATA_ORM_ERROR_PREPARE_FAILED,
                 "bind_string: null value for '%s'", name);
     return FALSE;
   }
@@ -467,7 +467,7 @@ philatelist_orm_bind_string(GdaSet *params,
 }
 
 gboolean
-philatelist_orm_bind_int64(GdaSet *params,
+philata_orm_bind_int64(GdaSet *params,
                            const gchar *name,
                            gint64 value,
                            GError **error)
@@ -484,7 +484,7 @@ philatelist_orm_bind_int64(GdaSet *params,
 }
 
 gboolean
-philatelist_orm_bind_int(GdaSet *params,
+philata_orm_bind_int(GdaSet *params,
                          const gchar *name,
                          gint value,
                          GError **error)
@@ -501,7 +501,7 @@ philatelist_orm_bind_int(GdaSet *params,
 }
 
 const GValue *
-philatelist_orm_model_get_value(GdaDataModel *model,
+philata_orm_model_get_value(GdaDataModel *model,
                                 gint column,
                                 gint row,
                                 GError **error)
@@ -512,39 +512,39 @@ philatelist_orm_model_get_value(GdaDataModel *model,
 }
 
 gint64
-philatelist_orm_model_get_int64(GdaDataModel *model,
+philata_orm_model_get_int64(GdaDataModel *model,
                                 gint column,
                                 gint row,
                                 GError **error)
 {
   const GValue *value = NULL;
 
-  value = philatelist_orm_model_get_value(model, column, row, error);
+  value = philata_orm_model_get_value(model, column, row, error);
   if (value == NULL) {
     return 0;
   }
 
-  return philatelist_orm_value_as_int64(value);
+  return philata_orm_value_as_int64(value);
 }
 
 gchar *
-philatelist_orm_model_dup_string(GdaDataModel *model,
+philata_orm_model_dup_string(GdaDataModel *model,
                                  gint column,
                                  gint row,
                                  GError **error)
 {
   const GValue *value = NULL;
 
-  value = philatelist_orm_model_get_value(model, column, row, error);
+  value = philata_orm_model_get_value(model, column, row, error);
   if (value == NULL) {
     return g_strdup("");
   }
 
-  return philatelist_orm_value_dup_string(value);
+  return philata_orm_value_dup_string(value);
 }
 
 gboolean
-philatelist_orm_last_insert_id(PhilatelistOrm *orm,
+philata_orm_last_insert_id(PhilataOrm *orm,
                                gint64 *id,
                                GError **error)
 {
@@ -560,12 +560,12 @@ philatelist_orm_last_insert_id(PhilatelistOrm *orm,
     sql = "SELECT LAST_INSERT_ID()";
   }
 
-  model = philatelist_orm_execute_select(orm, sql, error);
+  model = philata_orm_execute_select(orm, sql, error);
   if (model == NULL) {
     return FALSE;
   }
 
-  *id = philatelist_orm_model_get_int64(model, 0, 0, error);
+  *id = philata_orm_model_get_int64(model, 0, 0, error);
   g_object_unref(model);
 
   if (error != NULL && *error != NULL) {

@@ -1,33 +1,33 @@
-#ifndef PHILATELIST_BACKUP_H
-#define PHILATELIST_BACKUP_H
+#ifndef PHILATA_BACKUP_H
+#define PHILATA_BACKUP_H
 
 #include <glib.h>
 
-#include "philatelist/config.h"
+#include "philata/config.h"
 
 G_BEGIN_DECLS
 
-#define PHILATELIST_BACKUP_ERROR philatelist_backup_error_quark()
+#define PHILATA_BACKUP_ERROR philata_backup_error_quark()
 
 typedef enum {
-  PHILATELIST_BACKUP_ERROR_UNSUPPORTED,
-  PHILATELIST_BACKUP_ERROR_IO
-} PhilatelistBackupError;
+  PHILATA_BACKUP_ERROR_UNSUPPORTED,
+  PHILATA_BACKUP_ERROR_IO
+} PhilataBackupError;
 
-GQuark philatelist_backup_error_quark(void);
+GQuark philata_backup_error_quark(void);
 
 /* Creates a self-contained backup under dest_dir: a copy of the sqlite
  * database (as database.db) plus a recursive copy of the media storage tree
  * (under storage/). Returns FALSE — leaving the operation aborted — on the
  * first failure, so a partial backup is never reported as success. */
-gboolean philatelist_backup_create(const PhilatelistConfig *config,
+gboolean philata_backup_create(const PhilataConfig *config,
                                    const gchar *dest_dir,
                                    GError **error);
 
-/* Restores a backup produced by philatelist_backup_create: copies the archived
+/* Restores a backup produced by philata_backup_create: copies the archived
  * database back over config->sqlite_path and the archived media tree back over
  * config->storage_root_dir. Returns FALSE on the first failure. */
-gboolean philatelist_backup_restore(const PhilatelistConfig *config,
+gboolean philata_backup_restore(const PhilataConfig *config,
                                     const gchar *backup_dir,
                                     GError **error);
 
@@ -41,7 +41,7 @@ gboolean philatelist_backup_restore(const PhilatelistConfig *config,
  *            g_spawn 执行 sftp（不经 shell，防注入）。
  * 外部传输经 argv 数组 g_spawn（不经 shell），故 target 永不会被当作命令执行（防注入）。
  * 未知 transport 或传输失败时返回 FALSE。 */
-gboolean philatelist_backup_transport(const gchar *local_backup_dir,
+gboolean philata_backup_transport(const gchar *local_backup_dir,
                                       const gchar *remote_spec,
                                       GError **error);
 

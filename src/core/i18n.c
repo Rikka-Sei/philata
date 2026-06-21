@@ -1,16 +1,16 @@
-#include "philatelist/i18n.h"
+#include "philata/i18n.h"
 
 #include <string.h>
 
-struct PhilatelistI18n {
+struct PhilataI18n {
   GHashTable *locales; /* gchar* locale -> GHashTable<gchar*, gchar*>（键->译文） */
   gchar *default_locale;
 };
 
 GQuark
-philatelist_i18n_error_quark(void)
+philata_i18n_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-i18n-error");
+  return g_quark_from_static_string("philata-i18n-error");
 }
 
 static GHashTable *
@@ -42,10 +42,10 @@ load_locale_messages(const gchar *path)
   return messages;
 }
 
-PhilatelistI18n *
-philatelist_i18n_new(const gchar *locale_dir, const gchar *default_locale, GError **error)
+PhilataI18n *
+philata_i18n_new(const gchar *locale_dir, const gchar *default_locale, GError **error)
 {
-  PhilatelistI18n *i18n;
+  PhilataI18n *i18n;
   GDir *dir;
   const gchar *name;
 
@@ -57,7 +57,7 @@ philatelist_i18n_new(const gchar *locale_dir, const gchar *default_locale, GErro
     return NULL;
   }
 
-  i18n = g_new0(PhilatelistI18n, 1);
+  i18n = g_new0(PhilataI18n, 1);
   i18n->default_locale = g_strdup(default_locale);
   i18n->locales = g_hash_table_new_full(g_str_hash, g_str_equal, g_free,
                                         (GDestroyNotify) g_hash_table_destroy);
@@ -80,7 +80,7 @@ philatelist_i18n_new(const gchar *locale_dir, const gchar *default_locale, GErro
 }
 
 void
-philatelist_i18n_free(PhilatelistI18n *i18n)
+philata_i18n_free(PhilataI18n *i18n)
 {
   if (i18n == NULL) {
     return;
@@ -93,7 +93,7 @@ philatelist_i18n_free(PhilatelistI18n *i18n)
 }
 
 static const gchar *
-lookup_in_locale(PhilatelistI18n *i18n, const gchar *locale, const gchar *key)
+lookup_in_locale(PhilataI18n *i18n, const gchar *locale, const gchar *key)
 {
   GHashTable *messages;
 
@@ -108,7 +108,7 @@ lookup_in_locale(PhilatelistI18n *i18n, const gchar *locale, const gchar *key)
 }
 
 const gchar *
-philatelist_i18n_translate(PhilatelistI18n *i18n, const gchar *locale, const gchar *key)
+philata_i18n_translate(PhilataI18n *i18n, const gchar *locale, const gchar *key)
 {
   const gchar *value;
 
@@ -130,7 +130,7 @@ philatelist_i18n_translate(PhilatelistI18n *i18n, const gchar *locale, const gch
 }
 
 gchar *
-philatelist_i18n_negotiate_locale(PhilatelistI18n *i18n, const gchar *accept_language)
+philata_i18n_negotiate_locale(PhilataI18n *i18n, const gchar *accept_language)
 {
   gchar **entries = NULL;
 

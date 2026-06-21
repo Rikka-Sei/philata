@@ -1,22 +1,22 @@
-#ifndef PHILATELIST_APP_H
-#define PHILATELIST_APP_H
+#ifndef PHILATA_APP_H
+#define PHILATA_APP_H
 
 #include <glib.h>
 
-#include "philatelist/config.h"
-#include "philatelist/gemini_server.h"
-#include "philatelist/http_server.h"
+#include "philata/config.h"
+#include "philata/gemini_server.h"
+#include "philata/http_server.h"
 
 G_BEGIN_DECLS
 
 typedef struct {
-  PhilatelistConfig *config;
-  PhilatelistHttpServer *http_server;
-  PhilatelistGeminiServer *gemini_server;
-} PhilatelistApp;
+  PhilataConfig *config;
+  PhilataHttpServer *http_server;
+  PhilataGeminiServer *gemini_server;
+} PhilataApp;
 
-PhilatelistApp *philatelist_app_new(PhilatelistConfig *config, GError **error);
-void philatelist_app_free(PhilatelistApp *app);
+PhilataApp *philata_app_new(PhilataConfig *config, GError **error);
+void philata_app_free(PhilataApp *app);
 
 G_END_DECLS
 

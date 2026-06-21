@@ -1,26 +1,26 @@
-#ifndef PHILATELIST_SHARE_REPO_H
-#define PHILATELIST_SHARE_REPO_H
+#ifndef PHILATA_SHARE_REPO_H
+#define PHILATA_SHARE_REPO_H
 
 #include <glib.h>
 
-#include "philatelist/orm.h"
+#include "philata/orm.h"
 
 G_BEGIN_DECLS
 
 typedef struct {
   gint64 collection_id;
   gchar *password_hash;
-} PhilatelistShareRepoRow;
+} PhilataShareRepoRow;
 
-void philatelist_share_repo_row_clear(PhilatelistShareRepoRow *row);
+void philata_share_repo_row_clear(PhilataShareRepoRow *row);
 
-gboolean philatelist_share_repo_lookup(PhilatelistOrm *orm,
+gboolean philata_share_repo_lookup(PhilataOrm *orm,
                                        const gchar *share_token,
-                                       PhilatelistShareRepoRow *row,
+                                       PhilataShareRepoRow *row,
                                        gboolean *found,
                                        GError **error);
 
-gboolean philatelist_share_repo_create(PhilatelistOrm *orm,
+gboolean philata_share_repo_create(PhilataOrm *orm,
                                        gint64 collection_id,
                                        const gchar *share_token,
                                        const gchar *password_hash,

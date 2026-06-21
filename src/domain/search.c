@@ -1,7 +1,7 @@
-#include "philatelist/search.h"
+#include "philata/search.h"
 
-#include "philatelist/input.h"
-#include "philatelist/orm.h"
+#include "philata/input.h"
+#include "philata/orm.h"
 #include "search_repo.h"
 
 typedef struct {
@@ -29,10 +29,10 @@ normalize_query(const gchar *query,
 
   memset(normalized, 0, sizeof(*normalized));
 
-  if (!philatelist_input_normalize(query, 128, &normalized->query, &local_error)) {
+  if (!philata_input_normalize(query, 128, &normalized->query, &local_error)) {
     g_set_error(error,
-                PHILATELIST_SEARCH_ERROR,
-                PHILATELIST_SEARCH_ERROR_INVALID_QUERY,
+                PHILATA_SEARCH_ERROR,
+                PHILATA_SEARCH_ERROR_INVALID_QUERY,
                 "%s",
                 local_error != NULL ? local_error->message : "invalid query");
     g_clear_error(&local_error);
@@ -48,12 +48,12 @@ merge_unique_collections(GPtrArray *target,
                          GPtrArray *source)
 {
   for (guint i = 0; i < source->len; i++) {
-    PhilatelistCollection *candidate = g_ptr_array_steal_index(source, i);
+    PhilataCollection *candidate = g_ptr_array_steal_index(source, i);
     gboolean exists = FALSE;
     i--;
 
     for (guint j = 0; j < target->len; j++) {
-      PhilatelistCollection *current = g_ptr_array_index(target, j);
+      PhilataCollection *current = g_ptr_array_index(target, j);
       if (current->id == candidate->id) {
         exists = TRUE;
         break;
@@ -63,7 +63,7 @@ merge_unique_collections(GPtrArray *target,
     if (!exists) {
       g_ptr_array_add(target, candidate);
     } else {
-      philatelist_collection_free(candidate);
+      philata_collection_free(candidate);
     }
   }
 
@@ -75,12 +75,12 @@ merge_unique_stamps(GPtrArray *target,
                     GPtrArray *source)
 {
   for (guint i = 0; i < source->len; i++) {
-    PhilatelistStamp *candidate = g_ptr_array_steal_index(source, i);
+    PhilataStamp *candidate = g_ptr_array_steal_index(source, i);
     gboolean exists = FALSE;
     i--;
 
     for (guint j = 0; j < target->len; j++) {
-      PhilatelistStamp *current = g_ptr_array_index(target, j);
+      PhilataStamp *current = g_ptr_array_index(target, j);
       if (current->id == candidate->id) {
         exists = TRUE;
         break;
@@ -90,7 +90,7 @@ merge_unique_stamps(GPtrArray *target,
     if (!exists) {
       g_ptr_array_add(target, candidate);
     } else {
-      philatelist_stamp_free(candidate);
+      philata_stamp_free(candidate);
     }
   }
 
@@ -98,13 +98,13 @@ merge_unique_stamps(GPtrArray *target,
 }
 
 GQuark
-philatelist_search_error_quark(void)
+philata_search_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-search-error");
+  return g_quark_from_static_string("philata-search-error");
 }
 
 void
-philatelist_search_results_free(PhilatelistSearchResults *results)
+philata_search_results_free(PhilataSearchResults *results)
 {
   if (results == NULL) {
     return;
@@ -117,15 +117,15 @@ philatelist_search_results_free(PhilatelistSearchResults *results)
 }
 
 gboolean
-philatelist_search_public(const PhilatelistConfig *config,
+philata_search_public(const PhilataConfig *config,
                           const gchar *query,
                           guint page,
                           guint page_size,
-                          PhilatelistSearchResults **results, GError **error)
+                          PhilataSearchResults **results, GError **error)
 {
   NormalizedSearchInput normalized;
-  PhilatelistOrm *orm = NULL;
-  PhilatelistSearchResults *sr = NULL;
+  PhilataOrm *orm = NULL;
+  PhilataSearchResults *sr = NULL;
   GPtrArray *part = NULL;
   GPtrArray *all_stamps = NULL;
   guint effective_page;
@@ -143,22 +143,22 @@ philatelist_search_public(const PhilatelistConfig *config,
   if (effective_size == 0) effective_size = 24;
   effective_page = page > 0 ? page : 1;
 
-  orm = philatelist_orm_open(config, error);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) { normalized_search_input_clear(&normalized); return FALSE; }
 
-  sr = g_new0(PhilatelistSearchResults, 1);
+  sr = g_new0(PhilataSearchResults, 1);
   sr->query = g_strdup(normalized.query);
-  sr->collections = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_collection_free);
-  all_stamps = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_stamp_free);
+  sr->collections = g_ptr_array_new_with_free_func((GDestroyNotify) philata_collection_free);
+  all_stamps = g_ptr_array_new_with_free_func((GDestroyNotify) philata_stamp_free);
 
   /* collections 全量返回（通常较少）；stamps 先全量取再去重，最后按页切片。 */
-  part = philatelist_search_repo_find_public_collections(orm, normalized.like_pattern, error);
+  part = philata_search_repo_find_public_collections(orm, normalized.like_pattern, error);
   if (part != NULL) { merge_unique_collections(sr->collections, part); }
 
-  part = philatelist_search_repo_find_public_stamps(orm, normalized.like_pattern, error);
+  part = philata_search_repo_find_public_stamps(orm, normalized.like_pattern, error);
   if (part != NULL) { merge_unique_stamps(all_stamps, part); }
 
-  part = philatelist_search_repo_find_public_stamps_by_tag(orm, normalized.like_pattern, error);
+  part = philata_search_repo_find_public_stamps_by_tag(orm, normalized.like_pattern, error);
   if (part != NULL) { merge_unique_stamps(all_stamps, part); }
 
   /* 去重后的总数；分页元信息。 */
@@ -170,7 +170,7 @@ philatelist_search_public(const PhilatelistConfig *config,
                         : 0;
 
   /* 按页切片：超出范围的页返回空 stamps 列表（不报错）。 */
-  sr->stamps = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_stamp_free);
+  sr->stamps = g_ptr_array_new_with_free_func((GDestroyNotify) philata_stamp_free);
   start = (effective_page - 1) * effective_size;
   if (start < sr->total) {
     end = start + effective_size;
@@ -184,7 +184,7 @@ philatelist_search_public(const PhilatelistConfig *config,
   }
 
   g_ptr_array_unref(all_stamps);
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   normalized_search_input_clear(&normalized);
   *results = sr;
   return TRUE;

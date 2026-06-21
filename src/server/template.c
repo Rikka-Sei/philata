@@ -1,4 +1,4 @@
-#include "philatelist/template.h"
+#include "philata/template.h"
 
 #include "templates_builtin.h"
 
@@ -9,22 +9,22 @@
 #include <glib/gstdio.h>
 
 typedef enum {
-  PHILATELIST_TEMPLATE_VALUE_STRING,
-  PHILATELIST_TEMPLATE_VALUE_SAFE_STRING,
-  PHILATELIST_TEMPLATE_VALUE_BOOL,
-  PHILATELIST_TEMPLATE_VALUE_INT64,
-  PHILATELIST_TEMPLATE_VALUE_OBJECT,
-  PHILATELIST_TEMPLATE_VALUE_LIST
-} PhilatelistTemplateValueType;
+  PHILATA_TEMPLATE_VALUE_STRING,
+  PHILATA_TEMPLATE_VALUE_SAFE_STRING,
+  PHILATA_TEMPLATE_VALUE_BOOL,
+  PHILATA_TEMPLATE_VALUE_INT64,
+  PHILATA_TEMPLATE_VALUE_OBJECT,
+  PHILATA_TEMPLATE_VALUE_LIST
+} PhilataTemplateValueType;
 
-struct _PhilatelistTemplateValue {
-  PhilatelistTemplateValueType type;
+struct _PhilataTemplateValue {
+  PhilataTemplateValueType type;
   union {
     gchar *string_value;
     gboolean bool_value;
     gint64 int64_value;
-    GHashTable *object_value;  /* key=gchar*, value=PhilatelistTemplateValue* */
-    GPtrArray *list_value;     /* 元素为 PhilatelistTemplateValue* */
+    GHashTable *object_value;  /* key=gchar*, value=PhilataTemplateValue* */
+    GPtrArray *list_value;     /* 元素为 PhilataTemplateValue* */
   } data;
 };
 
@@ -72,14 +72,14 @@ typedef struct {
 } TemplateSource;
 
 struct RenderContext {
-  const PhilatelistTemplateValue *root;
+  const PhilataTemplateValue *root;
   GPtrArray *locals;
-  PhilatelistTemplateEscapeMode escape_mode;
+  PhilataTemplateEscapeMode escape_mode;
   guint include_depth;
 };
 
-struct _PhilatelistTemplateEngine {
-  PhilatelistTemplateConfig config;
+struct _PhilataTemplateEngine {
+  PhilataTemplateConfig config;
   GHashTable *compiled_cache;
   GHashTable *render_cache;
   GQueue *render_cache_order;
@@ -88,7 +88,7 @@ struct _PhilatelistTemplateEngine {
 
 typedef struct {
   gchar *name;
-  const PhilatelistTemplateValue *value;
+  const PhilataTemplateValue *value;
 } LocalBinding;
 
 static void template_node_free(TemplateNode *node);
@@ -96,20 +96,20 @@ static void compiled_template_free(CompiledTemplate *compiled);
 static void render_cache_entry_free(RenderCacheEntry *entry);
 static void local_binding_free(LocalBinding *binding);
 static gboolean nodes_use_includes(const GPtrArray *nodes);
-static gboolean render_nodes(PhilatelistTemplateEngine *engine,
+static gboolean render_nodes(PhilataTemplateEngine *engine,
                              const GPtrArray *nodes,
                              RenderContext *context,
                              GString *out,
                              GError **error);
-static CompiledTemplate *template_engine_load_compiled(PhilatelistTemplateEngine *engine,
+static CompiledTemplate *template_engine_load_compiled(PhilataTemplateEngine *engine,
                                                        const gchar *template_name,
                                                        gboolean *owned,
                                                        GError **error);
-static gchar *template_engine_render_internal(PhilatelistTemplateEngine *engine,
+static gchar *template_engine_render_internal(PhilataTemplateEngine *engine,
                                               const gchar *template_name,
-                                              const PhilatelistTemplateValue *context_value,
+                                              const PhilataTemplateValue *context_value,
                                               const gchar *cache_key,
-                                              PhilatelistTemplateEscapeMode escape_mode,
+                                              PhilataTemplateEscapeMode escape_mode,
                                               guint include_depth,
                                               GError **error);
 
@@ -287,7 +287,7 @@ static gboolean
 load_embedded_template(const gchar *logical_name,
                        TemplateSource *source)
 {
-  const PhilatelistBuiltinTemplate *builtin = philatelist_template_builtin_lookup(logical_name);
+  const PhilataBuiltinTemplate *builtin = philata_template_builtin_lookup(logical_name);
 
   if (builtin == NULL) {
     return FALSE;
@@ -301,15 +301,15 @@ load_embedded_template(const gchar *logical_name,
 }
 
 static gboolean
-template_source_load(PhilatelistTemplateEngine *engine,
+template_source_load(PhilataTemplateEngine *engine,
                      const gchar *logical_name,
                      TemplateSource *source,
                      GError **error)
 {
   if (!template_name_is_valid(logical_name)) {
     g_set_error(error,
-                PHILATELIST_TEMPLATE_ERROR,
-                PHILATELIST_TEMPLATE_ERROR_INVALID_NAME,
+                PHILATA_TEMPLATE_ERROR,
+                PHILATA_TEMPLATE_ERROR_INVALID_NAME,
                 "invalid template logical name: %s",
                 logical_name != NULL ? logical_name : "(null)");
     return FALSE;
@@ -338,8 +338,8 @@ template_source_load(PhilatelistTemplateEngine *engine,
   }
 
   g_set_error(error,
-              PHILATELIST_TEMPLATE_ERROR,
-              PHILATELIST_TEMPLATE_ERROR_NOT_FOUND,
+              PHILATA_TEMPLATE_ERROR,
+              PHILATA_TEMPLATE_ERROR_NOT_FOUND,
               "template not found: %s",
               logical_name);
   return FALSE;
@@ -416,8 +416,8 @@ parse_nodes(const gchar *input,
       const gchar *end = g_strstr_len(input + marker_pos, -1, "#]");
       if (end == NULL) {
         g_set_error(error,
-                    PHILATELIST_TEMPLATE_ERROR,
-                    PHILATELIST_TEMPLATE_ERROR_PARSE,
+                    PHILATA_TEMPLATE_ERROR,
+                    PHILATA_TEMPLATE_ERROR_PARSE,
                     "unterminated template comment");
         g_ptr_array_unref(nodes);
         return FALSE;
@@ -433,8 +433,8 @@ parse_nodes(const gchar *input,
 
       if (end == NULL) {
         g_set_error(error,
-                    PHILATELIST_TEMPLATE_ERROR,
-                    PHILATELIST_TEMPLATE_ERROR_PARSE,
+                    PHILATA_TEMPLATE_ERROR,
+                    PHILATA_TEMPLATE_ERROR_PARSE,
                     "unterminated template output");
         g_ptr_array_unref(nodes);
         return FALSE;
@@ -461,8 +461,8 @@ parse_nodes(const gchar *input,
 
       if (end == NULL) {
         g_set_error(error,
-                    PHILATELIST_TEMPLATE_ERROR,
-                    PHILATELIST_TEMPLATE_ERROR_PARSE,
+                    PHILATA_TEMPLATE_ERROR,
+                    PHILATA_TEMPLATE_ERROR_PARSE,
                     "unterminated template block");
         g_ptr_array_unref(nodes);
         return FALSE;
@@ -497,8 +497,8 @@ parse_nodes(const gchar *input,
 
         if (parts[0] == NULL || parts[1] == NULL) {
           g_set_error(error,
-                      PHILATELIST_TEMPLATE_ERROR,
-                      PHILATELIST_TEMPLATE_ERROR_PARSE,
+                      PHILATA_TEMPLATE_ERROR,
+                      PHILATA_TEMPLATE_ERROR_PARSE,
                       "invalid for block: %s",
                       tag);
           g_strfreev(parts);
@@ -531,8 +531,8 @@ parse_nodes(const gchar *input,
 
         if (len < 2 || name[0] != '"' || name[len - 1] != '"') {
           g_set_error(error,
-                      PHILATELIST_TEMPLATE_ERROR,
-                      PHILATELIST_TEMPLATE_ERROR_PARSE,
+                      PHILATA_TEMPLATE_ERROR,
+                      PHILATA_TEMPLATE_ERROR_PARSE,
                       "invalid include block: %s",
                       tag);
           g_free(name);
@@ -551,8 +551,8 @@ parse_nodes(const gchar *input,
       }
 
       g_set_error(error,
-                  PHILATELIST_TEMPLATE_ERROR,
-                  PHILATELIST_TEMPLATE_ERROR_PARSE,
+                  PHILATA_TEMPLATE_ERROR,
+                  PHILATA_TEMPLATE_ERROR_PARSE,
                   "unknown template block: %s",
                   tag);
       g_free(tag);
@@ -563,8 +563,8 @@ parse_nodes(const gchar *input,
 
   if (end_tag != NULL) {
     g_set_error(error,
-                PHILATELIST_TEMPLATE_ERROR,
-                PHILATELIST_TEMPLATE_ERROR_PARSE,
+                PHILATA_TEMPLATE_ERROR,
+                PHILATA_TEMPLATE_ERROR_PARSE,
                 "missing closing block tag: %s",
                 end_tag);
     g_ptr_array_unref(nodes);
@@ -596,12 +596,12 @@ compiled_template_from_source(const TemplateSource *source,
   return compiled;
 }
 
-static const PhilatelistTemplateValue *
-resolve_path(const PhilatelistTemplateValue *root,
+static const PhilataTemplateValue *
+resolve_path(const PhilataTemplateValue *root,
              const GPtrArray *locals,
              const gchar *expr)
 {
-  const PhilatelistTemplateValue *current = NULL;
+  const PhilataTemplateValue *current = NULL;
   gchar **parts = g_strsplit(expr, ".", -1);
 
   for (gint i = (gint) locals->len - 1; i >= 0; i--) {
@@ -612,12 +612,12 @@ resolve_path(const PhilatelistTemplateValue *root,
     }
   }
 
-  if (current == NULL && root != NULL && root->type == PHILATELIST_TEMPLATE_VALUE_OBJECT) {
+  if (current == NULL && root != NULL && root->type == PHILATA_TEMPLATE_VALUE_OBJECT) {
     current = g_hash_table_lookup(root->data.object_value, parts[0]);
   }
 
   for (guint i = 1; parts[i] != NULL && current != NULL; i++) {
-    if (current->type != PHILATELIST_TEMPLATE_VALUE_OBJECT) {
+    if (current->type != PHILATA_TEMPLATE_VALUE_OBJECT) {
       current = NULL;
       break;
     }
@@ -629,23 +629,23 @@ resolve_path(const PhilatelistTemplateValue *root,
 }
 
 static gboolean
-value_truthy(const PhilatelistTemplateValue *value)
+value_truthy(const PhilataTemplateValue *value)
 {
   if (value == NULL) {
     return FALSE;
   }
 
   switch (value->type) {
-    case PHILATELIST_TEMPLATE_VALUE_STRING:
-    case PHILATELIST_TEMPLATE_VALUE_SAFE_STRING:
+    case PHILATA_TEMPLATE_VALUE_STRING:
+    case PHILATA_TEMPLATE_VALUE_SAFE_STRING:
       return value->data.string_value != NULL && value->data.string_value[0] != '\0';
-    case PHILATELIST_TEMPLATE_VALUE_BOOL:
+    case PHILATA_TEMPLATE_VALUE_BOOL:
       return value->data.bool_value;
-    case PHILATELIST_TEMPLATE_VALUE_INT64:
+    case PHILATA_TEMPLATE_VALUE_INT64:
       return value->data.int64_value != 0;
-    case PHILATELIST_TEMPLATE_VALUE_OBJECT:
+    case PHILATA_TEMPLATE_VALUE_OBJECT:
       return g_hash_table_size(value->data.object_value) > 0;
-    case PHILATELIST_TEMPLATE_VALUE_LIST:
+    case PHILATA_TEMPLATE_VALUE_LIST:
       return value->data.list_value->len > 0;
     default:
       return FALSE;
@@ -653,19 +653,19 @@ value_truthy(const PhilatelistTemplateValue *value)
 }
 
 static gchar *
-value_to_string(const PhilatelistTemplateValue *value)
+value_to_string(const PhilataTemplateValue *value)
 {
   if (value == NULL) {
     return g_strdup("");
   }
 
   switch (value->type) {
-    case PHILATELIST_TEMPLATE_VALUE_STRING:
-    case PHILATELIST_TEMPLATE_VALUE_SAFE_STRING:
+    case PHILATA_TEMPLATE_VALUE_STRING:
+    case PHILATA_TEMPLATE_VALUE_SAFE_STRING:
       return g_strdup(value->data.string_value);
-    case PHILATELIST_TEMPLATE_VALUE_BOOL:
+    case PHILATA_TEMPLATE_VALUE_BOOL:
       return g_strdup(value->data.bool_value ? "true" : "false");
-    case PHILATELIST_TEMPLATE_VALUE_INT64:
+    case PHILATA_TEMPLATE_VALUE_INT64:
       return g_strdup_printf("%" G_GINT64_FORMAT, value->data.int64_value);
     default:
       return g_strdup("");
@@ -674,21 +674,21 @@ value_to_string(const PhilatelistTemplateValue *value)
 
 static gchar *
 escape_for_mode(const gchar *input,
-                PhilatelistTemplateEscapeMode escape_mode)
+                PhilataTemplateEscapeMode escape_mode)
 {
   if (input == NULL) {
     return g_strdup("");
   }
 
-  if (escape_mode == PHILATELIST_TEMPLATE_ESCAPE_NONE) {
+  if (escape_mode == PHILATA_TEMPLATE_ESCAPE_NONE) {
     return g_strdup(input);
   }
 
-  if (escape_mode == PHILATELIST_TEMPLATE_ESCAPE_HTML) {
+  if (escape_mode == PHILATA_TEMPLATE_ESCAPE_HTML) {
     return g_markup_escape_text(input, -1);
   }
 
-  if (escape_mode == PHILATELIST_TEMPLATE_ESCAPE_GEMTEXT) {
+  if (escape_mode == PHILATA_TEMPLATE_ESCAPE_GEMTEXT) {
     GString *out = g_string_new(NULL);
     for (const gchar *cursor = input; *cursor != '\0'; cursor++) {
       guint8 ch = (guint8) *cursor;
@@ -711,11 +711,11 @@ render_output_node(const TemplateNode *node,
                    RenderContext *context,
                    GString *out)
 {
-  const PhilatelistTemplateValue *value = resolve_path(context->root, context->locals, node->expr);
+  const PhilataTemplateValue *value = resolve_path(context->root, context->locals, node->expr);
   gchar *raw = value_to_string(value);
   gchar *escaped = NULL;
 
-  if (node->raw_output || (value != NULL && value->type == PHILATELIST_TEMPLATE_VALUE_SAFE_STRING)) {
+  if (node->raw_output || (value != NULL && value->type == PHILATA_TEMPLATE_VALUE_SAFE_STRING)) {
     g_string_append(out, raw);
   } else {
     escaped = escape_for_mode(raw, context->escape_mode);
@@ -728,7 +728,7 @@ render_output_node(const TemplateNode *node,
 }
 
 static gboolean
-render_include_node(PhilatelistTemplateEngine *engine,
+render_include_node(PhilataTemplateEngine *engine,
                     const TemplateNode *node,
                     RenderContext *context,
                     GString *out,
@@ -753,7 +753,7 @@ render_include_node(PhilatelistTemplateEngine *engine,
 }
 
 static gboolean
-render_nodes(PhilatelistTemplateEngine *engine,
+render_nodes(PhilataTemplateEngine *engine,
              const GPtrArray *nodes,
              RenderContext *context,
              GString *out,
@@ -774,7 +774,7 @@ render_nodes(PhilatelistTemplateEngine *engine,
         break;
 
       case TEMPLATE_NODE_IF: {
-        const PhilatelistTemplateValue *value = resolve_path(context->root, context->locals, node->expr);
+        const PhilataTemplateValue *value = resolve_path(context->root, context->locals, node->expr);
         if (value_truthy(value) &&
             !render_nodes(engine, node->children, context, out, error)) {
           return FALSE;
@@ -783,9 +783,9 @@ render_nodes(PhilatelistTemplateEngine *engine,
       }
 
       case TEMPLATE_NODE_FOR: {
-        const PhilatelistTemplateValue *value = resolve_path(context->root, context->locals, node->iter_expr);
+        const PhilataTemplateValue *value = resolve_path(context->root, context->locals, node->iter_expr);
 
-        if (value == NULL || value->type != PHILATELIST_TEMPLATE_VALUE_LIST) {
+        if (value == NULL || value->type != PHILATA_TEMPLATE_VALUE_LIST) {
           continue;
         }
 
@@ -818,7 +818,7 @@ static gchar *
 render_cache_build_key(const gchar *template_name,
                        guint64 signature,
                        const gchar *cache_key,
-                       PhilatelistTemplateEscapeMode escape_mode)
+                       PhilataTemplateEscapeMode escape_mode)
 {
   return g_strdup_printf("%s|%" G_GUINT64_FORMAT "|%u|%s",
                          template_name,
@@ -828,7 +828,7 @@ render_cache_build_key(const gchar *template_name,
 }
 
 static gchar *
-render_cache_lookup(PhilatelistTemplateEngine *engine,
+render_cache_lookup(PhilataTemplateEngine *engine,
                     const gchar *key)
 {
   RenderCacheEntry *entry = NULL;
@@ -855,7 +855,7 @@ render_cache_lookup(PhilatelistTemplateEngine *engine,
 }
 
 static void
-render_cache_store(PhilatelistTemplateEngine *engine,
+render_cache_store(PhilataTemplateEngine *engine,
                    const gchar *key,
                    const gchar *output)
 {
@@ -892,7 +892,7 @@ render_cache_store(PhilatelistTemplateEngine *engine,
 }
 
 static CompiledTemplate *
-template_engine_load_compiled(PhilatelistTemplateEngine *engine,
+template_engine_load_compiled(PhilataTemplateEngine *engine,
                               const gchar *template_name,
                               gboolean *owned,
                               GError **error)
@@ -938,11 +938,11 @@ template_engine_load_compiled(PhilatelistTemplateEngine *engine,
 }
 
 static gchar *
-template_engine_render_internal(PhilatelistTemplateEngine *engine,
+template_engine_render_internal(PhilataTemplateEngine *engine,
                                 const gchar *template_name,
-                                const PhilatelistTemplateValue *context_value,
+                                const PhilataTemplateValue *context_value,
                                 const gchar *cache_key,
-                                PhilatelistTemplateEscapeMode escape_mode,
+                                PhilataTemplateEscapeMode escape_mode,
                                 guint include_depth,
                                 GError **error)
 {
@@ -956,8 +956,8 @@ template_engine_render_internal(PhilatelistTemplateEngine *engine,
 
   if (include_depth > 16) {
     g_set_error(error,
-                PHILATELIST_TEMPLATE_ERROR,
-                PHILATELIST_TEMPLATE_ERROR_RENDER,
+                PHILATA_TEMPLATE_ERROR,
+                PHILATA_TEMPLATE_ERROR_RENDER,
                 "template include depth exceeded");
     return NULL;
   }
@@ -1011,13 +1011,13 @@ template_engine_render_internal(PhilatelistTemplateEngine *engine,
 }
 
 GQuark
-philatelist_template_error_quark(void)
+philata_template_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-template-error");
+  return g_quark_from_static_string("philata-template-error");
 }
 
 void
-philatelist_template_config_init_defaults(PhilatelistTemplateConfig *config)
+philata_template_config_init_defaults(PhilataTemplateConfig *config)
 {
   g_return_if_fail(config != NULL);
 
@@ -1030,7 +1030,7 @@ philatelist_template_config_init_defaults(PhilatelistTemplateConfig *config)
 }
 
 void
-philatelist_template_config_clear(PhilatelistTemplateConfig *config)
+philata_template_config_clear(PhilataTemplateConfig *config)
 {
   if (config == NULL) {
     return;
@@ -1041,15 +1041,15 @@ philatelist_template_config_clear(PhilatelistTemplateConfig *config)
   memset(config, 0, sizeof(*config));
 }
 
-PhilatelistTemplateEngine *
-philatelist_template_engine_new(const PhilatelistTemplateConfig *config,
+PhilataTemplateEngine *
+philata_template_engine_new(const PhilataTemplateConfig *config,
                                 GError **error)
 {
-  PhilatelistTemplateEngine *engine = g_new0(PhilatelistTemplateEngine, 1);
+  PhilataTemplateEngine *engine = g_new0(PhilataTemplateEngine, 1);
 
   (void) error;
 
-  philatelist_template_config_init_defaults(&engine->config);
+  philata_template_config_init_defaults(&engine->config);
   if (config != NULL) {
     if (config->user_override_dir != NULL) {
       engine->config.user_override_dir = g_strdup(config->user_override_dir);
@@ -1080,13 +1080,13 @@ philatelist_template_engine_new(const PhilatelistTemplateConfig *config,
 }
 
 void
-philatelist_template_engine_free(PhilatelistTemplateEngine *engine)
+philata_template_engine_free(PhilataTemplateEngine *engine)
 {
   if (engine == NULL) {
     return;
   }
 
-  philatelist_template_config_clear(&engine->config);
+  philata_template_config_clear(&engine->config);
   g_clear_pointer(&engine->compiled_cache, g_hash_table_unref);
   g_clear_pointer(&engine->render_cache, g_hash_table_unref);
   while (!g_queue_is_empty(engine->render_cache_order)) {
@@ -1097,101 +1097,101 @@ philatelist_template_engine_free(PhilatelistTemplateEngine *engine)
   g_free(engine);
 }
 
-PhilatelistTemplateValue *
-philatelist_template_value_new_object(void)
+PhilataTemplateValue *
+philata_template_value_new_object(void)
 {
-  PhilatelistTemplateValue *value = g_new0(PhilatelistTemplateValue, 1);
-  value->type = PHILATELIST_TEMPLATE_VALUE_OBJECT;
+  PhilataTemplateValue *value = g_new0(PhilataTemplateValue, 1);
+  value->type = PHILATA_TEMPLATE_VALUE_OBJECT;
   value->data.object_value = g_hash_table_new_full(g_str_hash,
                                                    g_str_equal,
                                                    g_free,
-                                                   (GDestroyNotify) philatelist_template_value_free);
+                                                   (GDestroyNotify) philata_template_value_free);
   return value;
 }
 
-PhilatelistTemplateValue *
-philatelist_template_value_new_list(void)
+PhilataTemplateValue *
+philata_template_value_new_list(void)
 {
-  PhilatelistTemplateValue *value = g_new0(PhilatelistTemplateValue, 1);
-  value->type = PHILATELIST_TEMPLATE_VALUE_LIST;
-  value->data.list_value = g_ptr_array_new_with_free_func((GDestroyNotify) philatelist_template_value_free);
+  PhilataTemplateValue *value = g_new0(PhilataTemplateValue, 1);
+  value->type = PHILATA_TEMPLATE_VALUE_LIST;
+  value->data.list_value = g_ptr_array_new_with_free_func((GDestroyNotify) philata_template_value_free);
   return value;
 }
 
-PhilatelistTemplateValue *
-philatelist_template_value_new_string(const gchar *value)
+PhilataTemplateValue *
+philata_template_value_new_string(const gchar *value)
 {
-  PhilatelistTemplateValue *result = g_new0(PhilatelistTemplateValue, 1);
-  result->type = PHILATELIST_TEMPLATE_VALUE_STRING;
+  PhilataTemplateValue *result = g_new0(PhilataTemplateValue, 1);
+  result->type = PHILATA_TEMPLATE_VALUE_STRING;
   result->data.string_value = g_strdup(value != NULL ? value : "");
   return result;
 }
 
-PhilatelistTemplateValue *
-philatelist_template_value_new_safe_string(const gchar *value)
+PhilataTemplateValue *
+philata_template_value_new_safe_string(const gchar *value)
 {
-  PhilatelistTemplateValue *result = g_new0(PhilatelistTemplateValue, 1);
-  result->type = PHILATELIST_TEMPLATE_VALUE_SAFE_STRING;
+  PhilataTemplateValue *result = g_new0(PhilataTemplateValue, 1);
+  result->type = PHILATA_TEMPLATE_VALUE_SAFE_STRING;
   result->data.string_value = g_strdup(value != NULL ? value : "");
   return result;
 }
 
-PhilatelistTemplateValue *
-philatelist_template_value_new_bool(gboolean value)
+PhilataTemplateValue *
+philata_template_value_new_bool(gboolean value)
 {
-  PhilatelistTemplateValue *result = g_new0(PhilatelistTemplateValue, 1);
-  result->type = PHILATELIST_TEMPLATE_VALUE_BOOL;
+  PhilataTemplateValue *result = g_new0(PhilataTemplateValue, 1);
+  result->type = PHILATA_TEMPLATE_VALUE_BOOL;
   result->data.bool_value = value;
   return result;
 }
 
-PhilatelistTemplateValue *
-philatelist_template_value_new_int64(gint64 value)
+PhilataTemplateValue *
+philata_template_value_new_int64(gint64 value)
 {
-  PhilatelistTemplateValue *result = g_new0(PhilatelistTemplateValue, 1);
-  result->type = PHILATELIST_TEMPLATE_VALUE_INT64;
+  PhilataTemplateValue *result = g_new0(PhilataTemplateValue, 1);
+  result->type = PHILATA_TEMPLATE_VALUE_INT64;
   result->data.int64_value = value;
   return result;
 }
 
 void
-philatelist_template_value_object_set_take(PhilatelistTemplateValue *object_value,
+philata_template_value_object_set_take(PhilataTemplateValue *object_value,
                                            const gchar *key,
-                                           PhilatelistTemplateValue *child_value)
+                                           PhilataTemplateValue *child_value)
 {
   g_return_if_fail(object_value != NULL);
-  g_return_if_fail(object_value->type == PHILATELIST_TEMPLATE_VALUE_OBJECT);
+  g_return_if_fail(object_value->type == PHILATA_TEMPLATE_VALUE_OBJECT);
   g_return_if_fail(key != NULL);
 
   g_hash_table_replace(object_value->data.object_value, g_strdup(key), child_value);
 }
 
 void
-philatelist_template_value_list_append_take(PhilatelistTemplateValue *list_value,
-                                            PhilatelistTemplateValue *child_value)
+philata_template_value_list_append_take(PhilataTemplateValue *list_value,
+                                            PhilataTemplateValue *child_value)
 {
   g_return_if_fail(list_value != NULL);
-  g_return_if_fail(list_value->type == PHILATELIST_TEMPLATE_VALUE_LIST);
+  g_return_if_fail(list_value->type == PHILATA_TEMPLATE_VALUE_LIST);
 
   g_ptr_array_add(list_value->data.list_value, child_value);
 }
 
 void
-philatelist_template_value_free(PhilatelistTemplateValue *value)
+philata_template_value_free(PhilataTemplateValue *value)
 {
   if (value == NULL) {
     return;
   }
 
   switch (value->type) {
-    case PHILATELIST_TEMPLATE_VALUE_STRING:
-    case PHILATELIST_TEMPLATE_VALUE_SAFE_STRING:
+    case PHILATA_TEMPLATE_VALUE_STRING:
+    case PHILATA_TEMPLATE_VALUE_SAFE_STRING:
       g_free(value->data.string_value);
       break;
-    case PHILATELIST_TEMPLATE_VALUE_OBJECT:
+    case PHILATA_TEMPLATE_VALUE_OBJECT:
       g_clear_pointer(&value->data.object_value, g_hash_table_unref);
       break;
-    case PHILATELIST_TEMPLATE_VALUE_LIST:
+    case PHILATA_TEMPLATE_VALUE_LIST:
       g_clear_pointer(&value->data.list_value, g_ptr_array_unref);
       break;
     default:
@@ -1202,11 +1202,11 @@ philatelist_template_value_free(PhilatelistTemplateValue *value)
 }
 
 gchar *
-philatelist_template_engine_render(PhilatelistTemplateEngine *engine,
+philata_template_engine_render(PhilataTemplateEngine *engine,
                                    const gchar *template_name,
-                                   const PhilatelistTemplateValue *context,
+                                   const PhilataTemplateValue *context,
                                    const gchar *cache_key,
-                                   PhilatelistTemplateEscapeMode escape_mode,
+                                   PhilataTemplateEscapeMode escape_mode,
                                    GError **error)
 {
   g_return_val_if_fail(engine != NULL, NULL);

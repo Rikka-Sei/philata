@@ -5,12 +5,12 @@ AM_CPPFLAGS = \
 	-I$(top_srcdir)/src/server \
 	-I$(top_srcdir)/src/cli \
 	-I$(top_srcdir)/include \
-	$(PHILATELIST_DEPS_CFLAGS) \
+	$(PHILATA_DEPS_CFLAGS) \
 	$(MAGICKWAND_CFLAGS)
 
 LDADD = \
-	$(top_builddir)/src/libphilatelist.la \
-	$(PHILATELIST_DEPS_LIBS) \
+	$(top_builddir)/src/libphilata.la \
+	$(PHILATA_DEPS_LIBS) \
 	$(MAGICKWAND_LIBS)
 
 check_PROGRAMS = \

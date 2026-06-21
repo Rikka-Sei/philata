@@ -2,8 +2,8 @@
 
 #include <MagickWand/MagickWand.h>
 
-#include "philatelist/exif.h"
-#include "philatelist/thumbnail.h"
+#include "philata/exif.h"
+#include "philata/thumbnail.h"
 
 /* 手工构造的 EXIF APP1 段：IFD0 含两个 ASCII 项 Make="Canon"、Model="M1"。
  * 这是测试用的确定性 fixture——ImageMagick 的 `-set exif:*` 并不会写回 EXIF 段，
@@ -58,14 +58,14 @@ static void
 test_exif_extracts_camera_make_and_model(void)
 {
   GByteArray *jpeg = NULL;
-  PhilatelistExif *exif = NULL;
+  PhilataExif *exif = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_thumbnail_init(&error));
+  g_assert_true(philata_thumbnail_init(&error));
   g_assert_no_error(error);
 
   jpeg = jpeg_with_exif();
-  g_assert_true(philatelist_exif_extract(jpeg->data, jpeg->len, &exif, &error));
+  g_assert_true(philata_exif_extract(jpeg->data, jpeg->len, &exif, &error));
   g_assert_no_error(error);
   g_assert_nonnull(exif);
   g_assert_cmpstr(exif->camera_make, ==, "Canon");
@@ -75,7 +75,7 @@ test_exif_extracts_camera_make_and_model(void)
   g_assert_null(exif->gps_latitude);
   g_assert_null(exif->gps_longitude);
 
-  philatelist_exif_free(exif);
+  philata_exif_free(exif);
   g_byte_array_unref(jpeg);
 }
 
@@ -86,10 +86,10 @@ test_exif_returns_empty_for_image_without_exif(void)
   PixelWand *background = NewPixelWand();
   unsigned char *blob = NULL;
   size_t blob_len = 0;
-  PhilatelistExif *exif = NULL;
+  PhilataExif *exif = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_thumbnail_init(&error));
+  g_assert_true(philata_thumbnail_init(&error));
   g_assert_no_error(error);
 
   PixelSetColor(background, "blue");
@@ -97,13 +97,13 @@ test_exif_returns_empty_for_image_without_exif(void)
   MagickSetImageFormat(wand, "JPEG");
   blob = MagickGetImageBlob(wand, &blob_len);
 
-  g_assert_true(philatelist_exif_extract(blob, blob_len, &exif, &error));
+  g_assert_true(philata_exif_extract(blob, blob_len, &exif, &error));
   g_assert_no_error(error);
   g_assert_nonnull(exif);
   g_assert_null(exif->camera_make);
   g_assert_null(exif->camera_model);
 
-  philatelist_exif_free(exif);
+  philata_exif_free(exif);
   MagickRelinquishMemory(blob);
   DestroyPixelWand(background);
   DestroyMagickWand(wand);
@@ -113,14 +113,14 @@ static void
 test_exif_rejects_non_image_data(void)
 {
   static const guint8 junk[] = { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05 };
-  PhilatelistExif *exif = NULL;
+  PhilataExif *exif = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_thumbnail_init(&error));
+  g_assert_true(philata_thumbnail_init(&error));
   g_assert_no_error(error);
 
-  g_assert_false(philatelist_exif_extract(junk, sizeof(junk), &exif, &error));
-  g_assert_error(error, PHILATELIST_EXIF_ERROR, PHILATELIST_EXIF_ERROR_DECODE);
+  g_assert_false(philata_exif_extract(junk, sizeof(junk), &exif, &error));
+  g_assert_error(error, PHILATA_EXIF_ERROR, PHILATA_EXIF_ERROR_DECODE);
   g_assert_null(exif);
   g_clear_error(&error);
 }

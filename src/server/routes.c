@@ -1,4 +1,4 @@
-#include "philatelist/routes.h"
+#include "philata/routes.h"
 
 static gboolean
 path_has_non_empty_suffix(const gchar *path,
@@ -10,7 +10,7 @@ path_has_non_empty_suffix(const gchar *path,
 }
 
 gboolean
-philatelist_route_is_public_http_path(const gchar *path)
+philata_route_is_public_http_path(const gchar *path)
 {
   if (path == NULL) {
     return FALSE;
@@ -46,7 +46,7 @@ philatelist_route_is_public_http_path(const gchar *path)
 }
 
 gboolean
-philatelist_route_is_admin_http_path(const gchar *path)
+philata_route_is_admin_http_path(const gchar *path)
 {
   if (path == NULL) {
     return FALSE;
@@ -60,7 +60,7 @@ philatelist_route_is_admin_http_path(const gchar *path)
 }
 
 gboolean
-philatelist_route_requires_admin_session_for_post(const gchar *method,
+philata_route_requires_admin_session_for_post(const gchar *method,
                                                 const gchar *path)
 {
   if (method == NULL || path == NULL) {
@@ -68,6 +68,6 @@ philatelist_route_requires_admin_session_for_post(const gchar *method,
   }
 
   return g_strcmp0(method, "POST") == 0 &&
-         philatelist_route_is_admin_http_path(path) &&
+         philata_route_is_admin_http_path(path) &&
          g_strcmp0(path, "/admin/login") != 0;
 }

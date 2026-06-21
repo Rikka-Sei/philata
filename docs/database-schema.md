@@ -1,12 +1,12 @@
 # 数据库 Schema 文档
 
-本文档描述 philatelist（C17 集邮收藏 Web 应用）的数据库结构。所有 schema 均通过迁移脚本版本化管理，事实来源为 `migrations/` 目录下的 SQL 文件。
+本文档描述 philata（C17 集邮收藏 Web 应用）的数据库结构。所有 schema 均通过迁移脚本版本化管理，事实来源为 `migrations/` 目录下的 SQL 文件。
 
 ## 1. 介绍
 
 ### 1.1 双后端
 
-philatelist 同时支持两种数据库后端，由配置项 `db_backend` 选择（详见 `docs/configuration.md`）：
+philata 同时支持两种数据库后端，由配置项 `db_backend` 选择（详见 `docs/configuration.md`）：
 
 - **SQLite** —— 单文件嵌入式数据库，默认后端，适合个人/小型部署。数据库文件路径由 `sqlite_path` 指定。
 - **MariaDB** —— 网络服务型数据库，适合多实例或高并发部署。连接参数由 `mariadb_host`、`mariadb_port`、`mariadb_database`、`mariadb_user`、`mariadb_password` 指定。
@@ -24,10 +24,10 @@ philatelist 同时支持两种数据库后端，由配置项 `db_backend` 选择
 - **文件命名**：`NNN_<描述>.sql`，三位数字版本号（如 `001`、`008`），按数字升序应用。
 - **版本记录表**：每应用一个迁移，即在数据库的 `schema_migrations` 表中写入一行，记录版本号、脚本名与应用时间戳。
 - **发现与应用**：
-  - 迁移工具 `philatelist-migrate`（子命令 `up` / `list`）负责发现并应用待执行迁移。
-  - 内部 API `philatelist_migrate_discover()` 扫描 `migration_dir` 目录下对应后端的脚本，与 `schema_migrations` 表中已记录的版本比对，生成待应用迁移计划（`PhilatelistMigrationPlan`）。
-  - `philatelist_migrate_apply_pending()` 逐个执行待应用脚本并登记版本。
-  - 主服务 `philatelistd` 启动时也会自动应用待执行的迁移（fail-fast：迁移失败则服务拒绝启动）。
+  - 迁移工具 `philata-migrate`（子命令 `up` / `list`）负责发现并应用待执行迁移。
+  - 内部 API `philata_migrate_discover()` 扫描 `migration_dir` 目录下对应后端的脚本，与 `schema_migrations` 表中已记录的版本比对，生成待应用迁移计划（`PhilataMigrationPlan`）。
+  - `philata_migrate_apply_pending()` 逐个执行待应用脚本并登记版本。
+  - 主服务 `philatad` 启动时也会自动应用待执行的迁移（fail-fast：迁移失败则服务拒绝启动）。
 
 截至当前版本，迁移脚本为 `001` ~ `008`，共 8 个，见下表。
 

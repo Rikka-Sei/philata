@@ -1,15 +1,15 @@
-#ifndef PHILATELIST_EXIF_H
-#define PHILATELIST_EXIF_H
+#ifndef PHILATA_EXIF_H
+#define PHILATA_EXIF_H
 
 #include <glib.h>
 
 G_BEGIN_DECLS
 
-#define PHILATELIST_EXIF_ERROR philatelist_exif_error_quark()
+#define PHILATA_EXIF_ERROR philata_exif_error_quark()
 
 typedef enum {
-  PHILATELIST_EXIF_ERROR_DECODE /* 图像数据无法解码 */
-} PhilatelistExifError;
+  PHILATA_EXIF_ERROR_DECODE /* 图像数据无法解码 */
+} PhilataExifError;
 
 /* 从图像中提取的关键 EXIF 字段；缺失的字段为 NULL。
  * GPS 字段默认不对公众展示（§4.5 / §0 决策），仅管理员可见。 */
@@ -19,19 +19,19 @@ typedef struct {
   gchar *camera_model;  /* exif:Model */
   gchar *gps_latitude;  /* exif:GPSLatitude */
   gchar *gps_longitude; /* exif:GPSLongitude */
-} PhilatelistExif;
+} PhilataExif;
 
-GQuark philatelist_exif_error_quark(void);
+GQuark philata_exif_error_quark(void);
 
 /* 从内存中的图像字节提取 EXIF。成功时 *out 为新分配的结构（即便所有字段缺失也返回
- * 非 NULL 的空结构），由调用方 philatelist_exif_free 释放；图像无法解码时返回 FALSE。 */
-gboolean philatelist_exif_extract(const guint8 *data,
+ * 非 NULL 的空结构），由调用方 philata_exif_free 释放；图像无法解码时返回 FALSE。 */
+gboolean philata_exif_extract(const guint8 *data,
                                   gsize length,
-                                  PhilatelistExif **out,
+                                  PhilataExif **out,
                                   GError **error);
 
-void philatelist_exif_free(PhilatelistExif *exif);
+void philata_exif_free(PhilataExif *exif);
 
 G_END_DECLS
 
-#endif /* PHILATELIST_EXIF_H */
+#endif /* PHILATA_EXIF_H */

@@ -1,52 +1,52 @@
-#ifndef PHILATELIST_TAG_H
-#define PHILATELIST_TAG_H
+#ifndef PHILATA_TAG_H
+#define PHILATA_TAG_H
 
 #include <glib.h>
 
-#include "philatelist/config.h"
-#include "philatelist/stamp.h"
+#include "philata/config.h"
+#include "philata/stamp.h"
 
 G_BEGIN_DECLS
 
-#define PHILATELIST_TAG_ERROR philatelist_tag_error_quark()
+#define PHILATA_TAG_ERROR philata_tag_error_quark()
 
 typedef enum {
-  PHILATELIST_TAG_ERROR_INVALID_CATEGORY,
-  PHILATELIST_TAG_ERROR_INVALID_VALUE,
-  PHILATELIST_TAG_ERROR_STAMP_NOT_FOUND
-} PhilatelistTagError;
+  PHILATA_TAG_ERROR_INVALID_CATEGORY,
+  PHILATA_TAG_ERROR_INVALID_VALUE,
+  PHILATA_TAG_ERROR_STAMP_NOT_FOUND
+} PhilataTagError;
 
 typedef struct {
   gint64 id;
   gchar *category;
   gchar *value;
-} PhilatelistTag;
+} PhilataTag;
 
-GQuark philatelist_tag_error_quark(void);
+GQuark philata_tag_error_quark(void);
 
-void philatelist_tag_free(PhilatelistTag *tag);
+void philata_tag_free(PhilataTag *tag);
 
-gboolean philatelist_tag_attach_to_stamp(const PhilatelistConfig *config,
+gboolean philata_tag_attach_to_stamp(const PhilataConfig *config,
                                          gint64 stamp_id,
                                          const gchar *category,
                                          const gchar *value,
                                          gint64 *tag_id,
                                          GError **error);
 
-GPtrArray *philatelist_tag_list_for_stamp(const PhilatelistConfig *config,
+GPtrArray *philata_tag_list_for_stamp(const PhilataConfig *config,
                                           gint64 stamp_id,
                                           GError **error);
 
-GPtrArray *philatelist_tag_list_all(const PhilatelistConfig *config,
+GPtrArray *philata_tag_list_all(const PhilataConfig *config,
                                     GError **error);
 
-gboolean philatelist_tag_find(const PhilatelistConfig *config,
+gboolean philata_tag_find(const PhilataConfig *config,
                               const gchar *category,
                               const gchar *value,
-                              PhilatelistTag **tag,
+                              PhilataTag **tag,
                               GError **error);
 
-GPtrArray *philatelist_tag_list_public_stamps(const PhilatelistConfig *config,
+GPtrArray *philata_tag_list_public_stamps(const PhilataConfig *config,
                                               const gchar *category,
                                               const gchar *value,
                                               GError **error);

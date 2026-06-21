@@ -3,14 +3,14 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/config.h"
-#include "philatelist/image_policy.h"
+#include "philata/config.h"
+#include "philata/image_policy.h"
 
 static gchar *
 write_temp_config(const gchar *contents)
 {
   gchar *path = NULL;
-  gint fd = g_file_open_tmp("philatelist-image-policy-XXXXXX.conf", &path, NULL);
+  gint fd = g_file_open_tmp("philata-image-policy-XXXXXX.conf", &path, NULL);
 
   g_assert_cmpint(fd, >=, 0);
   g_assert_cmpint(close(fd), ==, 0);
@@ -32,7 +32,7 @@ test_parses_protocol_thumbnail_format_preferences(void)
     "};\n"
     "database: {\n"
     "  backend = \"sqlite\";\n"
-    "  sqlite_path = \"./var/philatelist.db\";\n"
+    "  sqlite_path = \"./var/philata.db\";\n"
     "};\n"
     "paths: {\n"
     "  migration_dir = \"./migrations\";\n"
@@ -43,21 +43,21 @@ test_parses_protocol_thumbnail_format_preferences(void)
     "  gemini_thumbnail_formats = (\"jpg\", \"png\");\n"
     "};\n";
   gchar *path = write_temp_config(contents);
-  PhilatelistConfig *config = NULL;
+  PhilataConfig *config = NULL;
   GError *error = NULL;
 
-  g_assert_true(philatelist_config_load_file(path, &config, &error));
+  g_assert_true(philata_config_load_file(path, &config, &error));
   g_assert_no_error(error);
   g_assert_nonnull(config);
   g_assert_nonnull(config->http_thumbnail_formats);
   g_assert_nonnull(config->gemini_thumbnail_formats);
   g_assert_cmpuint(config->http_thumbnail_formats->len, ==, 3);
   g_assert_cmpuint(config->gemini_thumbnail_formats->len, ==, 2);
-  g_assert_cmpint(g_array_index(config->http_thumbnail_formats, PhilatelistImageFormat, 0), ==, PHILATELIST_IMAGE_FORMAT_WEBP);
-  g_assert_cmpint(g_array_index(config->http_thumbnail_formats, PhilatelistImageFormat, 1), ==, PHILATELIST_IMAGE_FORMAT_JPEG);
-  g_assert_cmpint(g_array_index(config->gemini_thumbnail_formats, PhilatelistImageFormat, 0), ==, PHILATELIST_IMAGE_FORMAT_JPEG);
+  g_assert_cmpint(g_array_index(config->http_thumbnail_formats, PhilataImageFormat, 0), ==, PHILATA_IMAGE_FORMAT_WEBP);
+  g_assert_cmpint(g_array_index(config->http_thumbnail_formats, PhilataImageFormat, 1), ==, PHILATA_IMAGE_FORMAT_JPEG);
+  g_assert_cmpint(g_array_index(config->gemini_thumbnail_formats, PhilataImageFormat, 0), ==, PHILATA_IMAGE_FORMAT_JPEG);
 
-  philatelist_config_free(config);
+  philata_config_free(config);
   g_assert_cmpint(g_unlink(path), ==, 0);
   g_free(path);
 }
@@ -65,25 +65,25 @@ test_parses_protocol_thumbnail_format_preferences(void)
 static void
 test_http_policy_prefers_webp_when_client_accepts_it(void)
 {
-  PhilatelistConfig config = { 0 };
-  PhilatelistImageFormat format = PHILATELIST_IMAGE_FORMAT_JPEG;
-  PhilatelistImageFormat item = PHILATELIST_IMAGE_FORMAT_WEBP;
+  PhilataConfig config = { 0 };
+  PhilataImageFormat format = PHILATA_IMAGE_FORMAT_JPEG;
+  PhilataImageFormat item = PHILATA_IMAGE_FORMAT_WEBP;
   GError *error = NULL;
 
-  config.http_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilatelistImageFormat));
-  item = PHILATELIST_IMAGE_FORMAT_WEBP;
+  config.http_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilataImageFormat));
+  item = PHILATA_IMAGE_FORMAT_WEBP;
   g_array_append_val(config.http_thumbnail_formats, item);
-  item = PHILATELIST_IMAGE_FORMAT_JPEG;
+  item = PHILATA_IMAGE_FORMAT_JPEG;
   g_array_append_val(config.http_thumbnail_formats, item);
-  item = PHILATELIST_IMAGE_FORMAT_PNG;
+  item = PHILATA_IMAGE_FORMAT_PNG;
   g_array_append_val(config.http_thumbnail_formats, item);
 
-  g_assert_true(philatelist_image_policy_select_http_format(&config,
+  g_assert_true(philata_image_policy_select_http_format(&config,
                                                             "image/webp,image/apng,image/*,*/*;q=0.8",
                                                             &format,
                                                             &error));
   g_assert_no_error(error);
-  g_assert_cmpint(format, ==, PHILATELIST_IMAGE_FORMAT_WEBP);
+  g_assert_cmpint(format, ==, PHILATA_IMAGE_FORMAT_WEBP);
 
   g_array_unref(config.http_thumbnail_formats);
 }
@@ -91,25 +91,25 @@ test_http_policy_prefers_webp_when_client_accepts_it(void)
 static void
 test_http_policy_falls_back_to_jpeg_when_webp_not_accepted(void)
 {
-  PhilatelistConfig config = { 0 };
-  PhilatelistImageFormat format = PHILATELIST_IMAGE_FORMAT_WEBP;
-  PhilatelistImageFormat item = PHILATELIST_IMAGE_FORMAT_WEBP;
+  PhilataConfig config = { 0 };
+  PhilataImageFormat format = PHILATA_IMAGE_FORMAT_WEBP;
+  PhilataImageFormat item = PHILATA_IMAGE_FORMAT_WEBP;
   GError *error = NULL;
 
-  config.http_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilatelistImageFormat));
-  item = PHILATELIST_IMAGE_FORMAT_WEBP;
+  config.http_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilataImageFormat));
+  item = PHILATA_IMAGE_FORMAT_WEBP;
   g_array_append_val(config.http_thumbnail_formats, item);
-  item = PHILATELIST_IMAGE_FORMAT_JPEG;
+  item = PHILATA_IMAGE_FORMAT_JPEG;
   g_array_append_val(config.http_thumbnail_formats, item);
-  item = PHILATELIST_IMAGE_FORMAT_PNG;
+  item = PHILATA_IMAGE_FORMAT_PNG;
   g_array_append_val(config.http_thumbnail_formats, item);
 
-  g_assert_true(philatelist_image_policy_select_http_format(&config,
+  g_assert_true(philata_image_policy_select_http_format(&config,
                                                             "image/jpeg,image/png;q=0.9,*/*;q=0.1",
                                                             &format,
                                                             &error));
   g_assert_no_error(error);
-  g_assert_cmpint(format, ==, PHILATELIST_IMAGE_FORMAT_JPEG);
+  g_assert_cmpint(format, ==, PHILATA_IMAGE_FORMAT_JPEG);
 
   g_array_unref(config.http_thumbnail_formats);
 }
@@ -117,20 +117,20 @@ test_http_policy_falls_back_to_jpeg_when_webp_not_accepted(void)
 static void
 test_gemini_policy_prefers_first_configured_format(void)
 {
-  PhilatelistConfig config = { 0 };
-  PhilatelistImageFormat format = PHILATELIST_IMAGE_FORMAT_WEBP;
-  PhilatelistImageFormat item = PHILATELIST_IMAGE_FORMAT_JPEG;
+  PhilataConfig config = { 0 };
+  PhilataImageFormat format = PHILATA_IMAGE_FORMAT_WEBP;
+  PhilataImageFormat item = PHILATA_IMAGE_FORMAT_JPEG;
   GError *error = NULL;
 
-  config.gemini_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilatelistImageFormat));
-  item = PHILATELIST_IMAGE_FORMAT_JPEG;
+  config.gemini_thumbnail_formats = g_array_new(FALSE, FALSE, sizeof(PhilataImageFormat));
+  item = PHILATA_IMAGE_FORMAT_JPEG;
   g_array_append_val(config.gemini_thumbnail_formats, item);
-  item = PHILATELIST_IMAGE_FORMAT_PNG;
+  item = PHILATA_IMAGE_FORMAT_PNG;
   g_array_append_val(config.gemini_thumbnail_formats, item);
 
-  g_assert_true(philatelist_image_policy_select_gemini_format(&config, &format, &error));
+  g_assert_true(philata_image_policy_select_gemini_format(&config, &format, &error));
   g_assert_no_error(error);
-  g_assert_cmpint(format, ==, PHILATELIST_IMAGE_FORMAT_JPEG);
+  g_assert_cmpint(format, ==, PHILATA_IMAGE_FORMAT_JPEG);
 
   g_array_unref(config.gemini_thumbnail_formats);
 }

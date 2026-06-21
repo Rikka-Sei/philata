@@ -1,9 +1,9 @@
-#include "philatelist/storage.h"
+#include "philata/storage.h"
 
 #include <glib/gstdio.h>
 
 #include "log.h"
-#include "philatelist/thumbnail.h"
+#include "philata/thumbnail.h"
 
 #define THUMB_SMALL  200
 #define THUMB_MEDIUM 800
@@ -19,12 +19,12 @@ generate_thumbnails(const gchar *absolute_path)
   gchar *medium = g_strdup_printf("%s_thumb_%d.%s", base, THUMB_MEDIUM, ext);
   GError *error = NULL;
 
-  if (!philatelist_thumbnail_generate(absolute_path, small, THUMB_SMALL, THUMB_Q, &error)) {
-    philatelist_log_warn("thumbnail %upx failed; continuing", THUMB_SMALL);
+  if (!philata_thumbnail_generate(absolute_path, small, THUMB_SMALL, THUMB_Q, &error)) {
+    philata_log_warn("thumbnail %upx failed; continuing", THUMB_SMALL);
     g_clear_error(&error);
   }
-  if (!philatelist_thumbnail_generate(absolute_path, medium, THUMB_MEDIUM, THUMB_Q, &error)) {
-    philatelist_log_warn("thumbnail %upx failed; continuing", THUMB_MEDIUM);
+  if (!philata_thumbnail_generate(absolute_path, medium, THUMB_MEDIUM, THUMB_Q, &error)) {
+    philata_log_warn("thumbnail %upx failed; continuing", THUMB_MEDIUM);
     g_clear_error(&error);
   }
 
@@ -115,15 +115,15 @@ storage_make_relative_path(const gchar *extension)
 }
 
 GQuark
-philatelist_storage_error_quark(void)
+philata_storage_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-storage-error");
+  return g_quark_from_static_string("philata-storage-error");
 }
 
 /* ------------------------------------------------------------------------- *
  * Local filesystem backend
  *
- * Each backend implements the PhilatelistStorageBackend vtable below. The
+ * Each backend implements the PhilataStorageBackend vtable below. The
  * public API at the bottom of this file never touches the filesystem directly
  * — it always goes through the backend selected for the active configuration,
  * so an object-storage backend (e.g. S3) can be added without changing any
@@ -131,7 +131,7 @@ philatelist_storage_error_quark(void)
  * ------------------------------------------------------------------------- */
 
 static gchar *
-local_absolute_path(const PhilatelistConfig *config,
+local_absolute_path(const PhilataConfig *config,
                     const gchar *relative_path)
 {
   g_return_val_if_fail(config != NULL, NULL);
@@ -142,7 +142,7 @@ local_absolute_path(const PhilatelistConfig *config,
 }
 
 static gboolean
-local_store_image(const PhilatelistConfig *config,
+local_store_image(const PhilataConfig *config,
                   const gchar *original_filename,
                   const guint8 *data,
                   gsize data_len,
@@ -159,16 +159,16 @@ local_store_image(const PhilatelistConfig *config,
 
   if (config == NULL || config->storage_root_dir == NULL || config->storage_root_dir[0] == '\0') {
     g_set_error(error,
-                PHILATELIST_STORAGE_ERROR,
-                PHILATELIST_STORAGE_ERROR_CONFIG,
+                PHILATA_STORAGE_ERROR,
+                PHILATA_STORAGE_ERROR_CONFIG,
                 "storage root directory is not configured");
     return FALSE;
   }
 
   if (!filename_valid(original_filename)) {
     g_set_error(error,
-                PHILATELIST_STORAGE_ERROR,
-                PHILATELIST_STORAGE_ERROR_INVALID_FILENAME,
+                PHILATA_STORAGE_ERROR,
+                PHILATA_STORAGE_ERROR_INVALID_FILENAME,
                 "invalid original filename");
     return FALSE;
   }
@@ -176,8 +176,8 @@ local_store_image(const PhilatelistConfig *config,
   extension = detect_extension(data, data_len);
   if (extension == NULL) {
     g_set_error(error,
-                PHILATELIST_STORAGE_ERROR,
-                PHILATELIST_STORAGE_ERROR_UNSUPPORTED_FORMAT,
+                PHILATA_STORAGE_ERROR,
+                PHILATA_STORAGE_ERROR_UNSUPPORTED_FORMAT,
                 "unsupported image format");
     return FALSE;
   }
@@ -185,8 +185,8 @@ local_store_image(const PhilatelistConfig *config,
   generated_relative_path = storage_make_relative_path(extension);
   if (!relative_path_valid(generated_relative_path)) {
     g_set_error(error,
-                PHILATELIST_STORAGE_ERROR,
-                PHILATELIST_STORAGE_ERROR_WRITE_FAILED,
+                PHILATA_STORAGE_ERROR,
+                PHILATA_STORAGE_ERROR_WRITE_FAILED,
                 "failed to generate storage path");
     g_free(generated_relative_path);
     return FALSE;
@@ -197,8 +197,8 @@ local_store_image(const PhilatelistConfig *config,
   if (g_mkdir_with_parents(parent_dir, 0755) != 0 ||
       !g_file_set_contents(absolute_path, (const gchar *) data, (gssize) data_len, NULL)) {
     g_set_error(error,
-                PHILATELIST_STORAGE_ERROR,
-                PHILATELIST_STORAGE_ERROR_WRITE_FAILED,
+                PHILATA_STORAGE_ERROR,
+                PHILATA_STORAGE_ERROR_WRITE_FAILED,
                 "failed to store image");
     g_free(parent_dir);
     g_free(absolute_path);
@@ -220,7 +220,7 @@ local_store_image(const PhilatelistConfig *config,
 }
 
 static gboolean
-local_read_image(const PhilatelistConfig *config,
+local_read_image(const PhilataConfig *config,
                  const gchar *relative_path,
                  guint8 **data,
                  gsize *data_len,
@@ -238,8 +238,8 @@ local_read_image(const PhilatelistConfig *config,
 
   if (config == NULL || config->storage_root_dir == NULL || config->storage_root_dir[0] == '\0') {
     g_set_error(error,
-                PHILATELIST_STORAGE_ERROR,
-                PHILATELIST_STORAGE_ERROR_CONFIG,
+                PHILATA_STORAGE_ERROR,
+                PHILATA_STORAGE_ERROR_CONFIG,
                 "storage root directory is not configured");
     return FALSE;
   }
@@ -248,8 +248,8 @@ local_read_image(const PhilatelistConfig *config,
    * for "../../etc/passwd" can never escape the storage root. */
   if (!relative_path_valid(relative_path)) {
     g_set_error(error,
-                PHILATELIST_STORAGE_ERROR,
-                PHILATELIST_STORAGE_ERROR_INVALID_FILENAME,
+                PHILATA_STORAGE_ERROR,
+                PHILATA_STORAGE_ERROR_INVALID_FILENAME,
                 "invalid storage path");
     return FALSE;
   }
@@ -272,30 +272,30 @@ local_read_image(const PhilatelistConfig *config,
 
 typedef struct {
   const char *name;
-  gboolean (*store)(const PhilatelistConfig *config,
+  gboolean (*store)(const PhilataConfig *config,
                     const gchar *original_filename,
                     const guint8 *data,
                     gsize data_len,
                     gchar **relative_path,
                     GError **error);
-  gboolean (*read)(const PhilatelistConfig *config,
+  gboolean (*read)(const PhilataConfig *config,
                    const gchar *relative_path,
                    guint8 **data,
                    gsize *data_len,
                    GError **error);
-  gchar *(*absolute_path)(const PhilatelistConfig *config,
+  gchar *(*absolute_path)(const PhilataConfig *config,
                           const gchar *relative_path);
-} PhilatelistStorageBackend;
+} PhilataStorageBackend;
 
-static const PhilatelistStorageBackend local_backend = {
+static const PhilataStorageBackend local_backend = {
   "local",
   local_store_image,
   local_read_image,
   local_absolute_path
 };
 
-static const PhilatelistStorageBackend *
-storage_backend_for(const PhilatelistConfig *config)
+static const PhilataStorageBackend *
+storage_backend_for(const PhilataConfig *config)
 {
   /* Only the local filesystem backend exists today. Object-storage backends
    * (e.g. S3) implement this same vtable and would be selected here based on
@@ -309,7 +309,7 @@ storage_backend_for(const PhilatelistConfig *config)
  * ------------------------------------------------------------------------- */
 
 gboolean
-philatelist_storage_store_image(const PhilatelistConfig *config,
+philata_storage_store_image(const PhilataConfig *config,
                                 const gchar *original_filename,
                                 const guint8 *data,
                                 gsize data_len,
@@ -320,14 +320,14 @@ philatelist_storage_store_image(const PhilatelistConfig *config,
 }
 
 gchar *
-philatelist_storage_absolute_path(const PhilatelistConfig *config,
+philata_storage_absolute_path(const PhilataConfig *config,
                                   const gchar *relative_path)
 {
   return storage_backend_for(config)->absolute_path(config, relative_path);
 }
 
 gboolean
-philatelist_storage_read_image(const PhilatelistConfig *config,
+philata_storage_read_image(const PhilataConfig *config,
                                const gchar *relative_path,
                                guint8 **data,
                                gsize *data_len,
@@ -337,7 +337,7 @@ philatelist_storage_read_image(const PhilatelistConfig *config,
 }
 
 const gchar *
-philatelist_storage_backend_name(const PhilatelistConfig *config)
+philata_storage_backend_name(const PhilataConfig *config)
 {
   return storage_backend_for(config)->name;
 }

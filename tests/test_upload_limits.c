@@ -8,8 +8,8 @@
 
 #include <stdio.h>
 
-#include "philatelist/http_server.h"
-#include "philatelist/limits.h"
+#include "philata/http_server.h"
+#include "philata/limits.h"
 
 #include <errno.h>
 #include <string.h>
@@ -55,7 +55,7 @@ find_ephemeral_port(void)
 }
 
 static void
-init_limit_http_config(PhilatelistConfig *config,
+init_limit_http_config(PhilataConfig *config,
                        guint port,
                        gsize request_body_limit,
                        gsize upload_file_limit,
@@ -72,7 +72,7 @@ init_limit_http_config(PhilatelistConfig *config,
 }
 
 static void
-clear_limit_http_config(PhilatelistConfig *config)
+clear_limit_http_config(PhilataConfig *config)
 {
   g_free(config->http_listen);
 }
@@ -197,8 +197,8 @@ send_http_request(guint port,
 }
 
 static gboolean
-init_multipart_request_server(PhilatelistHttpServer **server_out,
-                             PhilatelistConfig *config,
+init_multipart_request_server(PhilataHttpServer **server_out,
+                             PhilataConfig *config,
                              gsize request_body_limit,
                              gsize upload_file_limit,
                              gsize form_field_limit,
@@ -215,7 +215,7 @@ init_multipart_request_server(PhilatelistHttpServer **server_out,
 
   init_limit_http_config(config, port, request_body_limit, upload_file_limit, form_field_limit, file_count_limit);
 
-  *server_out = philatelist_http_server_start(config, &error);
+  *server_out = philata_http_server_start(config, &error);
   g_assert_nonnull(*server_out);
   g_assert_no_error(error);
   return TRUE;
@@ -224,8 +224,8 @@ init_multipart_request_server(PhilatelistHttpServer **server_out,
 static void
 test_request_body_limit_on_admin_post_without_session(void)
 {
-  PhilatelistConfig config = { 0 };
-  PhilatelistHttpServer *server = NULL;
+  PhilataConfig config = { 0 };
+  PhilataHttpServer *server = NULL;
   gchar *body = g_strnfill(64, 'a');
   gchar *content_type = g_strdup("text/plain");
   guint status = 0;
@@ -246,7 +246,7 @@ test_request_body_limit_on_admin_post_without_session(void)
                             64);
   g_assert_cmpuint(status, ==, 413);
 
-  philatelist_http_server_stop(server);
+  philata_http_server_stop(server);
   clear_limit_http_config(&config);
   g_free(body);
   g_free(content_type);
@@ -255,8 +255,8 @@ test_request_body_limit_on_admin_post_without_session(void)
 static void
 test_request_body_limit_boundary_is_allowed_for_admin_post_without_session(void)
 {
-  PhilatelistConfig config = { 0 };
-  PhilatelistHttpServer *server = NULL;
+  PhilataConfig config = { 0 };
+  PhilataHttpServer *server = NULL;
   gchar *body = g_strnfill(32, 'a');
   gchar *content_type = g_strdup("text/plain");
   guint status = 0;
@@ -277,7 +277,7 @@ test_request_body_limit_boundary_is_allowed_for_admin_post_without_session(void)
                             32);
   g_assert_cmpuint(status, !=, 413);
 
-  philatelist_http_server_stop(server);
+  philata_http_server_stop(server);
   clear_limit_http_config(&config);
   g_free(body);
   g_free(content_type);
@@ -286,8 +286,8 @@ test_request_body_limit_boundary_is_allowed_for_admin_post_without_session(void)
 static void
 test_form_field_limit_is_enforced(void)
 {
-  PhilatelistConfig config = { 0 };
-  PhilatelistHttpServer *server = NULL;
+  PhilataConfig config = { 0 };
+  PhilataHttpServer *server = NULL;
   gchar *body = NULL;
   guint status = 0;
   MultipartPart parts[] = {
@@ -299,9 +299,9 @@ test_form_field_limit_is_enforced(void)
   if (!init_multipart_request_server(&server,
                                     &config,
                                     1024,
-                                    PHILATELIST_DEFAULT_UPLOAD_FILE_BYTES,
+                                    PHILATA_DEFAULT_UPLOAD_FILE_BYTES,
                                     8,
-                                    PHILATELIST_DEFAULT_MULTIPART_FILE_COUNT)) {
+                                    PHILATA_DEFAULT_MULTIPART_FILE_COUNT)) {
     return;
   }
 
@@ -315,7 +315,7 @@ test_form_field_limit_is_enforced(void)
                             strlen(body));
   g_assert_cmpuint(status, ==, 413);
 
-  philatelist_http_server_stop(server);
+  philata_http_server_stop(server);
   clear_limit_http_config(&config);
   g_free(body);
   g_free(content_type);
@@ -324,8 +324,8 @@ test_form_field_limit_is_enforced(void)
 static void
 test_upload_file_limit_is_enforced(void)
 {
-  PhilatelistConfig config = { 0 };
-  PhilatelistHttpServer *server = NULL;
+  PhilataConfig config = { 0 };
+  PhilataHttpServer *server = NULL;
   gchar *body = NULL;
   gchar *content_type = NULL;
   guint status = 0;
@@ -336,10 +336,10 @@ test_upload_file_limit_is_enforced(void)
 
   if (!init_multipart_request_server(&server,
                                     &config,
-                                    PHILATELIST_DEFAULT_REQUEST_BODY_BYTES,
+                                    PHILATA_DEFAULT_REQUEST_BODY_BYTES,
                                     8,
-                                    PHILATELIST_DEFAULT_FORM_FIELD_BYTES,
-                                    PHILATELIST_DEFAULT_MULTIPART_FILE_COUNT)) {
+                                    PHILATA_DEFAULT_FORM_FIELD_BYTES,
+                                    PHILATA_DEFAULT_MULTIPART_FILE_COUNT)) {
     return;
   }
 
@@ -353,7 +353,7 @@ test_upload_file_limit_is_enforced(void)
                             strlen(body));
   g_assert_cmpuint(status, ==, 413);
 
-  philatelist_http_server_stop(server);
+  philata_http_server_stop(server);
   clear_limit_http_config(&config);
   g_free(body);
   g_free(content_type);
@@ -362,8 +362,8 @@ test_upload_file_limit_is_enforced(void)
 static void
 test_multipart_file_count_is_enforced(void)
 {
-  PhilatelistConfig config = { 0 };
-  PhilatelistHttpServer *server = NULL;
+  PhilataConfig config = { 0 };
+  PhilataHttpServer *server = NULL;
   gchar *body = NULL;
   gchar *content_type = NULL;
   guint status = 0;
@@ -375,9 +375,9 @@ test_multipart_file_count_is_enforced(void)
 
   if (!init_multipart_request_server(&server,
                                     &config,
-                                    PHILATELIST_DEFAULT_REQUEST_BODY_BYTES,
-                                    PHILATELIST_DEFAULT_UPLOAD_FILE_BYTES,
-                                    PHILATELIST_DEFAULT_FORM_FIELD_BYTES,
+                                    PHILATA_DEFAULT_REQUEST_BODY_BYTES,
+                                    PHILATA_DEFAULT_UPLOAD_FILE_BYTES,
+                                    PHILATA_DEFAULT_FORM_FIELD_BYTES,
                                     1)) {
     return;
   }
@@ -392,7 +392,7 @@ test_multipart_file_count_is_enforced(void)
                             strlen(body));
   g_assert_cmpuint(status, ==, 413);
 
-  philatelist_http_server_stop(server);
+  philata_http_server_stop(server);
   clear_limit_http_config(&config);
   g_free(body);
   g_free(content_type);

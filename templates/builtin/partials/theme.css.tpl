@@ -1,5 +1,5 @@
 /*
- * Philatelist 默认主题（editorial / 数字档案风）。
+ * Philata 默认主题（editorial / 数字档案风）。
  *
  * 这是「主题」本体：要换皮肤，在配置的 override 目录放一份同名
  * partials/theme.css.tpl 即可覆盖，无需改动任何页面结构模板。

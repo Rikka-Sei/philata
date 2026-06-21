@@ -1,7 +1,7 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/thumbnail.h"
+#include "philata/thumbnail.h"
 
 #include <MagickWand/MagickWand.h>
 
@@ -22,31 +22,31 @@ static void
 test_thumbnail_init_shutdown(void)
 {
   GError *error = NULL;
-  g_assert_true(philatelist_thumbnail_init(&error));
+  g_assert_true(philata_thumbnail_init(&error));
   g_assert_no_error(error);
-  philatelist_thumbnail_shutdown();
+  philata_thumbnail_shutdown();
 }
 
 static void
 test_thumbnail_generate_jpeg(void)
 {
-  gchar *tmp_dir = g_dir_make_tmp("philatelist-thumb-XXXXXX", NULL);
+  gchar *tmp_dir = g_dir_make_tmp("philata-thumb-XXXXXX", NULL);
   gchar *input_path = g_build_filename(tmp_dir, "input.jpg", NULL);
   gchar *output_path = g_build_filename(tmp_dir, "output_thumb_200.jpg", NULL);
   GError *error = NULL;
 
   g_assert_nonnull(tmp_dir);
-  g_assert_true(philatelist_thumbnail_init(&error));
+  g_assert_true(philata_thumbnail_init(&error));
   g_assert_no_error(error);
   setup_test_image(input_path);
   g_assert_true(g_file_test(input_path, G_FILE_TEST_EXISTS));
 
-  g_assert_true(philatelist_thumbnail_generate(input_path, output_path,
+  g_assert_true(philata_thumbnail_generate(input_path, output_path,
                                                 200, 85, &error));
   g_assert_no_error(error);
   g_assert_true(g_file_test(output_path, G_FILE_TEST_EXISTS));
 
-  philatelist_thumbnail_shutdown();
+  philata_thumbnail_shutdown();
 
   g_remove(input_path);
   g_remove(output_path);
@@ -60,17 +60,17 @@ static void
 test_thumbnail_rejects_missing_input(void)
 {
   GError *error = NULL;
-  g_assert_true(philatelist_thumbnail_init(&error));
+  g_assert_true(philata_thumbnail_init(&error));
   g_assert_no_error(error);
 
-  g_assert_false(philatelist_thumbnail_generate("/nonexistent/input.jpg",
+  g_assert_false(philata_thumbnail_generate("/nonexistent/input.jpg",
                                                  "/tmp/output.jpg",
                                                  200, 85, &error));
-  g_assert_error(error, PHILATELIST_THUMBNAIL_ERROR,
-                 PHILATELIST_THUMBNAIL_ERROR_OPEN_FAILED);
+  g_assert_error(error, PHILATA_THUMBNAIL_ERROR,
+                 PHILATA_THUMBNAIL_ERROR_OPEN_FAILED);
   g_clear_error(&error);
 
-  philatelist_thumbnail_shutdown();
+  philata_thumbnail_shutdown();
 }
 
 int

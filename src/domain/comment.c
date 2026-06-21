@@ -1,18 +1,18 @@
-#include "philatelist/comment.h"
+#include "philata/comment.h"
 
-#include "philatelist/input.h"
-#include "philatelist/orm.h"
-#include "philatelist/stamp.h"
+#include "philata/input.h"
+#include "philata/orm.h"
+#include "philata/stamp.h"
 #include "comment_repo.h"
 
 GQuark
-philatelist_comment_error_quark(void)
+philata_comment_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-comment-error");
+  return g_quark_from_static_string("philata-comment-error");
 }
 
 void
-philatelist_comment_free(PhilatelistComment *comment)
+philata_comment_free(PhilataComment *comment)
 {
   if (comment == NULL) {
     return;
@@ -27,7 +27,7 @@ philatelist_comment_free(PhilatelistComment *comment)
 }
 
 gboolean
-philatelist_comment_create(const PhilatelistConfig *config,
+philata_comment_create(const PhilataConfig *config,
                            gint64 stamp_id,
                            const gchar *author_name,
                            const gchar *author_email,
@@ -38,8 +38,8 @@ philatelist_comment_create(const PhilatelistConfig *config,
 {
   gchar *normalized_author = NULL;
   gchar *normalized_body = NULL;
-  PhilatelistStamp *stamp = NULL;
-  PhilatelistOrm *orm = NULL;
+  PhilataStamp *stamp = NULL;
+  PhilataOrm *orm = NULL;
   GError *local_error = NULL;
   gboolean ok = FALSE;
 
@@ -47,10 +47,10 @@ philatelist_comment_create(const PhilatelistConfig *config,
     *comment_id = 0;
   }
 
-  if (!philatelist_input_normalize(author_name, 255, &normalized_author, &local_error)) {
+  if (!philata_input_normalize(author_name, 255, &normalized_author, &local_error)) {
     g_set_error(error,
-                PHILATELIST_COMMENT_ERROR,
-                PHILATELIST_COMMENT_ERROR_INVALID_AUTHOR,
+                PHILATA_COMMENT_ERROR,
+                PHILATA_COMMENT_ERROR_INVALID_AUTHOR,
                 "%s",
                 local_error != NULL ? local_error->message : "author name is required");
     g_clear_error(&local_error);
@@ -58,10 +58,10 @@ philatelist_comment_create(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  if (!philatelist_input_normalize(body, 4096, &normalized_body, &local_error)) {
+  if (!philata_input_normalize(body, 4096, &normalized_body, &local_error)) {
     g_set_error(error,
-                PHILATELIST_COMMENT_ERROR,
-                PHILATELIST_COMMENT_ERROR_INVALID_BODY,
+                PHILATA_COMMENT_ERROR,
+                PHILATA_COMMENT_ERROR_INVALID_BODY,
                 "%s",
                 local_error != NULL ? local_error->message : "comment body is required");
     g_clear_error(&local_error);
@@ -70,26 +70,26 @@ philatelist_comment_create(const PhilatelistConfig *config,
     return FALSE;
   }
 
-  if (!philatelist_stamp_get_by_id(config, stamp_id, &stamp, error) || stamp == NULL) {
+  if (!philata_stamp_get_by_id(config, stamp_id, &stamp, error) || stamp == NULL) {
     g_clear_error(error);
     g_set_error(error,
-                PHILATELIST_COMMENT_ERROR,
-                PHILATELIST_COMMENT_ERROR_STAMP_NOT_FOUND,
+                PHILATA_COMMENT_ERROR,
+                PHILATA_COMMENT_ERROR_STAMP_NOT_FOUND,
                 "stamp does not exist");
     g_free(normalized_author);
     g_free(normalized_body);
     return FALSE;
   }
-  philatelist_stamp_free(stamp);
+  philata_stamp_free(stamp);
 
-  orm = philatelist_orm_open(config, error);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) {
     g_free(normalized_author);
     g_free(normalized_body);
     return FALSE;
   }
 
-  ok = philatelist_comment_repo_create(orm,
+  ok = philata_comment_repo_create(orm,
                                        stamp_id,
                                        normalized_author,
                                        author_email != NULL ? author_email : "",
@@ -97,53 +97,53 @@ philatelist_comment_create(const PhilatelistConfig *config,
                                        author_ip,
                                        comment_id,
                                        error);
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   g_free(normalized_author);
   g_free(normalized_body);
   return ok;
 }
 
 GPtrArray *
-philatelist_comment_list_approved(const PhilatelistConfig *config,
+philata_comment_list_approved(const PhilataConfig *config,
                                   gint64 stamp_id,
                                   GError **error)
 {
-  PhilatelistOrm *orm = philatelist_orm_open(config, error);
+  PhilataOrm *orm = philata_orm_open(config, error);
   GPtrArray *results = NULL;
 
   if (orm == NULL) {
     return NULL;
   }
 
-  results = philatelist_comment_repo_list_by_stamp_status(orm, stamp_id, "approved", error);
-  philatelist_orm_close(orm);
+  results = philata_comment_repo_list_by_stamp_status(orm, stamp_id, "approved", error);
+  philata_orm_close(orm);
   return results;
 }
 
 GPtrArray *
-philatelist_comment_list_for_moderation(const PhilatelistConfig *config,
+philata_comment_list_for_moderation(const PhilataConfig *config,
                                         GError **error)
 {
-  PhilatelistOrm *orm = philatelist_orm_open(config, error);
+  PhilataOrm *orm = philata_orm_open(config, error);
   GPtrArray *results = NULL;
 
   if (orm == NULL) {
     return NULL;
   }
 
-  results = philatelist_comment_repo_list_by_status(orm, "pending", error);
-  philatelist_orm_close(orm);
+  results = philata_comment_repo_list_by_status(orm, "pending", error);
+  philata_orm_close(orm);
   return results;
 }
 
 gboolean
-philatelist_comment_set_status(const PhilatelistConfig *config,
+philata_comment_set_status(const PhilataConfig *config,
                                gint64 comment_id,
                                const gchar *status,
                                gboolean *updated,
                                GError **error)
 {
-  PhilatelistOrm *orm = NULL;
+  PhilataOrm *orm = NULL;
   gboolean ok = FALSE;
 
   if (updated != NULL) {
@@ -155,19 +155,19 @@ philatelist_comment_set_status(const PhilatelistConfig *config,
       g_strcmp0(status, "deleted") != 0 &&
       g_strcmp0(status, "pending") != 0) {
     g_set_error(error,
-                PHILATELIST_COMMENT_ERROR,
-                PHILATELIST_COMMENT_ERROR_INVALID_STATUS,
+                PHILATA_COMMENT_ERROR,
+                PHILATA_COMMENT_ERROR_INVALID_STATUS,
                 "invalid comment status: %s",
                 status != NULL ? status : "(null)");
     return FALSE;
   }
 
-  orm = philatelist_orm_open(config, error);
+  orm = philata_orm_open(config, error);
   if (orm == NULL) {
     return FALSE;
   }
 
-  ok = philatelist_comment_repo_update_status(orm, comment_id, status, updated, error);
-  philatelist_orm_close(orm);
+  ok = philata_comment_repo_update_status(orm, comment_id, status, updated, error);
+  philata_orm_close(orm);
   return ok;
 }

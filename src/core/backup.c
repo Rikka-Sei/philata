@@ -1,4 +1,4 @@
-#include "philatelist/backup.h"
+#include "philata/backup.h"
 
 #include <errno.h>
 #include <string.h>
@@ -7,9 +7,9 @@
 #include <glib/gstdio.h>
 
 GQuark
-philatelist_backup_error_quark(void)
+philata_backup_error_quark(void)
 {
-  return g_quark_from_static_string("philatelist-backup-error");
+  return g_quark_from_static_string("philata-backup-error");
 }
 
 static gboolean
@@ -35,8 +35,8 @@ copy_directory_recursive(const gchar *src, const gchar *dst, GError **error)
 
   if (g_mkdir_with_parents(dst, 0755) != 0) {
     g_set_error(error,
-                PHILATELIST_BACKUP_ERROR,
-                PHILATELIST_BACKUP_ERROR_IO,
+                PHILATA_BACKUP_ERROR,
+                PHILATA_BACKUP_ERROR_IO,
                 "failed to create backup directory: %s",
                 dst);
     return FALSE;
@@ -71,7 +71,7 @@ copy_directory_recursive(const gchar *src, const gchar *dst, GError **error)
 }
 
 gboolean
-philatelist_backup_create(const PhilatelistConfig *config,
+philata_backup_create(const PhilataConfig *config,
                           const gchar *dest_dir,
                           GError **error)
 {
@@ -82,26 +82,26 @@ philatelist_backup_create(const PhilatelistConfig *config,
   g_return_val_if_fail(config != NULL, FALSE);
   g_return_val_if_fail(dest_dir != NULL, FALSE);
 
-  if (config->db_backend != PHILATELIST_DB_BACKEND_SQLITE) {
+  if (config->db_backend != PHILATA_DB_BACKEND_SQLITE) {
     g_set_error(error,
-                PHILATELIST_BACKUP_ERROR,
-                PHILATELIST_BACKUP_ERROR_UNSUPPORTED,
+                PHILATA_BACKUP_ERROR,
+                PHILATA_BACKUP_ERROR_UNSUPPORTED,
                 "local file backup currently supports only the sqlite backend");
     return FALSE;
   }
 
   if (config->sqlite_path == NULL || config->sqlite_path[0] == '\0') {
     g_set_error(error,
-                PHILATELIST_BACKUP_ERROR,
-                PHILATELIST_BACKUP_ERROR_UNSUPPORTED,
+                PHILATA_BACKUP_ERROR,
+                PHILATA_BACKUP_ERROR_UNSUPPORTED,
                 "sqlite database path is not configured");
     return FALSE;
   }
 
   if (g_mkdir_with_parents(dest_dir, 0755) != 0) {
     g_set_error(error,
-                PHILATELIST_BACKUP_ERROR,
-                PHILATELIST_BACKUP_ERROR_IO,
+                PHILATA_BACKUP_ERROR,
+                PHILATA_BACKUP_ERROR_IO,
                 "failed to create backup destination: %s",
                 dest_dir);
     return FALSE;
@@ -128,7 +128,7 @@ philatelist_backup_create(const PhilatelistConfig *config,
 }
 
 gboolean
-philatelist_backup_restore(const PhilatelistConfig *config,
+philata_backup_restore(const PhilataConfig *config,
                            const gchar *backup_dir,
                            GError **error)
 {
@@ -139,18 +139,18 @@ philatelist_backup_restore(const PhilatelistConfig *config,
   g_return_val_if_fail(config != NULL, FALSE);
   g_return_val_if_fail(backup_dir != NULL, FALSE);
 
-  if (config->db_backend != PHILATELIST_DB_BACKEND_SQLITE) {
+  if (config->db_backend != PHILATA_DB_BACKEND_SQLITE) {
     g_set_error(error,
-                PHILATELIST_BACKUP_ERROR,
-                PHILATELIST_BACKUP_ERROR_UNSUPPORTED,
+                PHILATA_BACKUP_ERROR,
+                PHILATA_BACKUP_ERROR_UNSUPPORTED,
                 "local file restore currently supports only the sqlite backend");
     return FALSE;
   }
 
   if (config->sqlite_path == NULL || config->sqlite_path[0] == '\0') {
     g_set_error(error,
-                PHILATELIST_BACKUP_ERROR,
-                PHILATELIST_BACKUP_ERROR_UNSUPPORTED,
+                PHILATA_BACKUP_ERROR,
+                PHILATA_BACKUP_ERROR_UNSUPPORTED,
                 "sqlite database path is not configured");
     return FALSE;
   }
@@ -158,8 +158,8 @@ philatelist_backup_restore(const PhilatelistConfig *config,
   db_src = g_build_filename(backup_dir, "database.db", NULL);
   if (!g_file_test(db_src, G_FILE_TEST_EXISTS)) {
     g_set_error(error,
-                PHILATELIST_BACKUP_ERROR,
-                PHILATELIST_BACKUP_ERROR_IO,
+                PHILATA_BACKUP_ERROR,
+                PHILATA_BACKUP_ERROR_IO,
                 "backup is missing database.db");
     g_free(db_src);
     return FALSE;
@@ -197,7 +197,7 @@ run_sftp_transfer(const gchar *local_dir, const gchar *target, GError **error)
   gboolean ok = FALSE;
 
   /* g_file_open_tmp 在 TMPDIR 下创建并返回已打开 fd；权限 0600，避免泄露 batch 内容。 */
-  batch_fd = g_file_open_tmp("philatelist-sftp-XXXXXX", &batch_path, error);
+  batch_fd = g_file_open_tmp("philata-sftp-XXXXXX", &batch_path, error);
   if (batch_fd < 0) {
     return FALSE;
   }
@@ -213,7 +213,7 @@ run_sftp_transfer(const gchar *local_dir, const gchar *target, GError **error)
         if (errno == EINTR) {
           continue;
         }
-        g_set_error(error, PHILATELIST_BACKUP_ERROR, PHILATELIST_BACKUP_ERROR_IO,
+        g_set_error(error, PHILATA_BACKUP_ERROR, PHILATA_BACKUP_ERROR_IO,
                     "failed to write sftp batch file: %s", g_strerror(errno));
         g_close(batch_fd, NULL);
         g_unlink(batch_path);
@@ -225,7 +225,7 @@ run_sftp_transfer(const gchar *local_dir, const gchar *target, GError **error)
     }
   }
   if (g_close(batch_fd, NULL) != 0) {
-    g_set_error(error, PHILATELIST_BACKUP_ERROR, PHILATELIST_BACKUP_ERROR_IO,
+    g_set_error(error, PHILATA_BACKUP_ERROR, PHILATA_BACKUP_ERROR_IO,
                 "failed to finalize sftp batch file: %s", batch_path);
     g_unlink(batch_path);
     g_free(batch_contents);
@@ -290,7 +290,7 @@ run_transfer_command(const gchar *type, const gchar *local_dir,
 }
 
 gboolean
-philatelist_backup_transport(const gchar *local_backup_dir,
+philata_backup_transport(const gchar *local_backup_dir,
                              const gchar *remote_spec,
                              GError **error)
 {
@@ -304,7 +304,7 @@ philatelist_backup_transport(const gchar *local_backup_dir,
 
   colon = strchr(remote_spec, ':');
   if (colon == NULL) {
-    g_set_error(error, PHILATELIST_BACKUP_ERROR, PHILATELIST_BACKUP_ERROR_UNSUPPORTED,
+    g_set_error(error, PHILATA_BACKUP_ERROR, PHILATA_BACKUP_ERROR_UNSUPPORTED,
                 "传输目标须形如 'type:target'（local/scp/rsync/sftp）");
     return FALSE;
   }
@@ -318,7 +318,7 @@ philatelist_backup_transport(const gchar *local_backup_dir,
   } else if (g_strcmp0(type, "scp") == 0 || g_strcmp0(type, "rsync") == 0) {
     ok = run_transfer_command(type, local_backup_dir, target, error);
   } else {
-    g_set_error(error, PHILATELIST_BACKUP_ERROR, PHILATELIST_BACKUP_ERROR_UNSUPPORTED,
+    g_set_error(error, PHILATA_BACKUP_ERROR, PHILATA_BACKUP_ERROR_UNSUPPORTED,
                 "不支持的备份传输方式：%s", type);
     ok = FALSE;
   }

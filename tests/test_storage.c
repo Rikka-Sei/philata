@@ -1,7 +1,7 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/storage.h"
+#include "philata/storage.h"
 
 static const guint8 png_bytes[] = {
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -14,7 +14,7 @@ static const guint8 jpeg_bytes[] = {
 };
 
 static void
-init_storage_config(PhilatelistConfig *config,
+init_storage_config(PhilataConfig *config,
                     const gchar *storage_root_dir)
 {
   memset(config, 0, sizeof(*config));
@@ -23,7 +23,7 @@ init_storage_config(PhilatelistConfig *config,
 }
 
 static void
-clear_inline_config(PhilatelistConfig *config)
+clear_inline_config(PhilataConfig *config)
 {
   g_free(config->storage_root_dir);
   if (config->template_system_dirs != NULL) {
@@ -34,8 +34,8 @@ clear_inline_config(PhilatelistConfig *config)
 static void
 test_store_png_image_under_storage_root(void)
 {
-  gchar *root_dir = g_dir_make_tmp("philatelist-storage-XXXXXX", NULL);
-  PhilatelistConfig config;
+  gchar *root_dir = g_dir_make_tmp("philata-storage-XXXXXX", NULL);
+  PhilataConfig config;
   gchar *relative_path = NULL;
   gchar *absolute_path = NULL;
   gchar *month_dir = NULL;
@@ -48,7 +48,7 @@ test_store_png_image_under_storage_root(void)
   g_assert_nonnull(root_dir);
   init_storage_config(&config, root_dir);
 
-  g_assert_true(philatelist_storage_store_image(&config,
+  g_assert_true(philata_storage_store_image(&config,
                                                 "stamp.png",
                                                 png_bytes,
                                                 sizeof(png_bytes),
@@ -58,7 +58,7 @@ test_store_png_image_under_storage_root(void)
   g_assert_nonnull(relative_path);
   g_assert_nonnull(g_strstr_len(relative_path, -1, ".png"));
 
-  absolute_path = philatelist_storage_absolute_path(&config, relative_path);
+  absolute_path = philata_storage_absolute_path(&config, relative_path);
   g_assert_true(g_file_test(absolute_path, G_FILE_TEST_EXISTS));
   g_assert_true(g_file_get_contents(absolute_path, &contents, &size, NULL));
   g_assert_cmpuint(size, ==, sizeof(png_bytes));
@@ -85,8 +85,8 @@ test_store_png_image_under_storage_root(void)
 static void
 test_rejects_dangerous_filename_and_unknown_format(void)
 {
-  gchar *root_dir = g_dir_make_tmp("philatelist-storage-invalid-XXXXXX", NULL);
-  PhilatelistConfig config;
+  gchar *root_dir = g_dir_make_tmp("philata-storage-invalid-XXXXXX", NULL);
+  PhilataConfig config;
   gchar *relative_path = NULL;
   GError *error = NULL;
   guint8 text_bytes[] = { 'n', 'o', 't', '-', 'a', 'n', '-', 'i', 'm', 'a', 'g', 'e' };
@@ -94,22 +94,22 @@ test_rejects_dangerous_filename_and_unknown_format(void)
   g_assert_nonnull(root_dir);
   init_storage_config(&config, root_dir);
 
-  g_assert_false(philatelist_storage_store_image(&config,
+  g_assert_false(philata_storage_store_image(&config,
                                                  "../evil.png",
                                                  png_bytes,
                                                  sizeof(png_bytes),
                                                  &relative_path,
                                                  &error));
-  g_assert_error(error, PHILATELIST_STORAGE_ERROR, PHILATELIST_STORAGE_ERROR_INVALID_FILENAME);
+  g_assert_error(error, PHILATA_STORAGE_ERROR, PHILATA_STORAGE_ERROR_INVALID_FILENAME);
   g_clear_error(&error);
 
-  g_assert_false(philatelist_storage_store_image(&config,
+  g_assert_false(philata_storage_store_image(&config,
                                                  "note.txt",
                                                  text_bytes,
                                                  sizeof(text_bytes),
                                                  &relative_path,
                                                  &error));
-  g_assert_error(error, PHILATELIST_STORAGE_ERROR, PHILATELIST_STORAGE_ERROR_UNSUPPORTED_FORMAT);
+  g_assert_error(error, PHILATA_STORAGE_ERROR, PHILATA_STORAGE_ERROR_UNSUPPORTED_FORMAT);
   g_clear_error(&error);
 
   clear_inline_config(&config);
@@ -119,8 +119,8 @@ test_rejects_dangerous_filename_and_unknown_format(void)
 static void
 test_store_jpeg_with_generated_name(void)
 {
-  gchar *root_dir = g_dir_make_tmp("philatelist-storage-jpeg-XXXXXX", NULL);
-  PhilatelistConfig config;
+  gchar *root_dir = g_dir_make_tmp("philata-storage-jpeg-XXXXXX", NULL);
+  PhilataConfig config;
   gchar *relative_path = NULL;
   gchar *absolute_path = NULL;
   gchar *month_dir = NULL;
@@ -131,7 +131,7 @@ test_store_jpeg_with_generated_name(void)
   g_assert_nonnull(root_dir);
   init_storage_config(&config, root_dir);
 
-  g_assert_true(philatelist_storage_store_image(&config,
+  g_assert_true(philata_storage_store_image(&config,
                                                 "red-revenue.jpg",
                                                 jpeg_bytes,
                                                 sizeof(jpeg_bytes),
@@ -142,7 +142,7 @@ test_store_jpeg_with_generated_name(void)
   g_assert_true(g_str_has_prefix(relative_path, "images/"));
   g_assert_true(g_str_has_suffix(relative_path, ".jpg"));
 
-  absolute_path = philatelist_storage_absolute_path(&config, relative_path);
+  absolute_path = philata_storage_absolute_path(&config, relative_path);
   month_dir = g_path_get_dirname(absolute_path);
   year_dir = g_path_get_dirname(month_dir);
   images_dir = g_path_get_dirname(year_dir);
@@ -164,8 +164,8 @@ test_store_jpeg_with_generated_name(void)
 static void
 test_read_image_round_trip(void)
 {
-  gchar *root_dir = g_dir_make_tmp("philatelist-storage-read-XXXXXX", NULL);
-  PhilatelistConfig config;
+  gchar *root_dir = g_dir_make_tmp("philata-storage-read-XXXXXX", NULL);
+  PhilataConfig config;
   gchar *relative_path = NULL;
   gchar *absolute_path = NULL;
   guint8 *read_data = NULL;
@@ -178,7 +178,7 @@ test_read_image_round_trip(void)
   g_assert_nonnull(root_dir);
   init_storage_config(&config, root_dir);
 
-  g_assert_true(philatelist_storage_store_image(&config,
+  g_assert_true(philata_storage_store_image(&config,
                                                 "stamp.png",
                                                 png_bytes,
                                                 sizeof(png_bytes),
@@ -186,7 +186,7 @@ test_read_image_round_trip(void)
                                                 &error));
   g_assert_no_error(error);
 
-  g_assert_true(philatelist_storage_read_image(&config,
+  g_assert_true(philata_storage_read_image(&config,
                                                relative_path,
                                                &read_data,
                                                &read_len,
@@ -195,7 +195,7 @@ test_read_image_round_trip(void)
   g_assert_cmpuint(read_len, ==, sizeof(png_bytes));
   g_assert_cmpint(memcmp(read_data, png_bytes, sizeof(png_bytes)), ==, 0);
 
-  absolute_path = philatelist_storage_absolute_path(&config, relative_path);
+  absolute_path = philata_storage_absolute_path(&config, relative_path);
   month_dir = g_path_get_dirname(absolute_path);
   year_dir = g_path_get_dirname(month_dir);
   images_dir = g_path_get_dirname(year_dir);
@@ -218,8 +218,8 @@ test_read_image_round_trip(void)
 static void
 test_read_image_rejects_path_traversal(void)
 {
-  gchar *root_dir = g_dir_make_tmp("philatelist-storage-traverse-XXXXXX", NULL);
-  PhilatelistConfig config;
+  gchar *root_dir = g_dir_make_tmp("philata-storage-traverse-XXXXXX", NULL);
+  PhilataConfig config;
   guint8 *read_data = NULL;
   gsize read_len = 0;
   GError *error = NULL;
@@ -227,12 +227,12 @@ test_read_image_rejects_path_traversal(void)
   g_assert_nonnull(root_dir);
   init_storage_config(&config, root_dir);
 
-  g_assert_false(philatelist_storage_read_image(&config,
+  g_assert_false(philata_storage_read_image(&config,
                                                 "../../etc/passwd",
                                                 &read_data,
                                                 &read_len,
                                                 &error));
-  g_assert_error(error, PHILATELIST_STORAGE_ERROR, PHILATELIST_STORAGE_ERROR_INVALID_FILENAME);
+  g_assert_error(error, PHILATA_STORAGE_ERROR, PHILATA_STORAGE_ERROR_INVALID_FILENAME);
   g_assert_null(read_data);
   g_clear_error(&error);
 
@@ -244,10 +244,10 @@ test_read_image_rejects_path_traversal(void)
 static void
 test_storage_backend_name_is_local(void)
 {
-  PhilatelistConfig config;
+  PhilataConfig config;
 
-  init_storage_config(&config, "/tmp/philatelist-storage-backend");
-  g_assert_cmpstr(philatelist_storage_backend_name(&config), ==, "local");
+  init_storage_config(&config, "/tmp/philata-storage-backend");
+  g_assert_cmpstr(philata_storage_backend_name(&config), ==, "local");
   clear_inline_config(&config);
 }
 

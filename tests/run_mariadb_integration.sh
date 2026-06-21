@@ -9,13 +9,13 @@ if ! command -v mariadbd >/dev/null 2>&1 || \
 fi
 
 test_dir="$(CDPATH= cd -- "$(dirname "$0")" && pwd)"
-tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/philatelist-mariadb-XXXXXX")"
+tmp_root="$(mktemp -d "${TMPDIR:-/tmp}/philata-mariadb-XXXXXX")"
 data_dir="${tmp_root}/data"
 socket_path="${tmp_root}/mariadb.sock"
 pid_path="${tmp_root}/mariadb.pid"
 log_path="${tmp_root}/mariadb.log"
-orm_db="philatelist_orm_test"
-migrate_db="philatelist_migrate_test"
+orm_db="philata_orm_test"
+migrate_db="philata_migrate_test"
 
 # 先初始化，保证 cleanup/trap 在任何退出路径都能引用（set -u 下不会 unbound）。
 port=""
@@ -71,9 +71,9 @@ mariadb-install-db \
 
 # 端口起点：默认在 10000-29999 间随机取（避开特权端口与两平台的临时端口区——
 # macOS 49152+ / Linux 32768+——防止与 bind(0) 的服务器测试或系统出站连接相撞）。
-# 可用 PHILATELIST_TEST_MARIADB_PORT_BASE 固定起点（便于确定性复现与排障）。
-if [ -n "${PHILATELIST_TEST_MARIADB_PORT_BASE:-}" ]; then
-  start_port="$PHILATELIST_TEST_MARIADB_PORT_BASE"
+# 可用 PHILATA_TEST_MARIADB_PORT_BASE 固定起点（便于确定性复现与排障）。
+if [ -n "${PHILATA_TEST_MARIADB_PORT_BASE:-}" ]; then
+  start_port="$PHILATA_TEST_MARIADB_PORT_BASE"
 else
   start_port="$(awk 'BEGIN { srand(); print 10000 + int(rand() * 20000) }')"
 fi
@@ -157,15 +157,15 @@ GRANT ALL PRIVILEGES ON ${migrate_db}.* TO 'collector'@'127.0.0.1';
 FLUSH PRIVILEGES;
 SQL
 
-export PHILATELIST_TEST_MARIADB_HOST="127.0.0.1"
-export PHILATELIST_TEST_MARIADB_PORT="$port"
-export PHILATELIST_TEST_MARIADB_USER="collector"
-export PHILATELIST_TEST_MARIADB_PASSWORD="secret"
+export PHILATA_TEST_MARIADB_HOST="127.0.0.1"
+export PHILATA_TEST_MARIADB_PORT="$port"
+export PHILATA_TEST_MARIADB_USER="collector"
+export PHILATA_TEST_MARIADB_PASSWORD="secret"
 
 cd "$test_dir"
 
-export PHILATELIST_TEST_MARIADB_DATABASE="$orm_db"
+export PHILATA_TEST_MARIADB_DATABASE="$orm_db"
 ./test_orm
 
-export PHILATELIST_TEST_MARIADB_DATABASE="$migrate_db"
+export PHILATA_TEST_MARIADB_DATABASE="$migrate_db"
 ./test_migrate

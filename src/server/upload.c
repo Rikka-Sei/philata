@@ -1,12 +1,12 @@
-#include "philatelist/http_server.h"
+#include "philata/http_server.h"
 
-PhilatelistHttpUpload *
-philatelist_http_upload_new(const gchar *filename,
+PhilataHttpUpload *
+philata_http_upload_new(const gchar *filename,
                             const gchar *content_type,
                             const guint8 *data,
                             gsize data_len)
 {
-  PhilatelistHttpUpload *upload = g_new0(PhilatelistHttpUpload, 1);
+  PhilataHttpUpload *upload = g_new0(PhilataHttpUpload, 1);
 
   upload->filename = g_strdup(filename != NULL ? filename : "");
   upload->content_type = g_strdup(content_type != NULL ? content_type : "");
@@ -19,7 +19,7 @@ philatelist_http_upload_new(const gchar *filename,
 }
 
 void
-philatelist_http_upload_free(PhilatelistHttpUpload *upload)
+philata_http_upload_free(PhilataHttpUpload *upload)
 {
   if (upload == NULL) {
     return;

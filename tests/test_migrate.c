@@ -2,8 +2,8 @@
 #include <glib/gstdio.h>
 #include <sqlite3.h>
 
-#include "philatelist/migrate.h"
-#include "philatelist/orm.h"
+#include "philata/migrate.h"
+#include "philata/orm.h"
 
 #include "test_mariadb_env.h"
 
@@ -27,11 +27,11 @@ write_file(const gchar *path,
 static void
 test_discovers_sqlite_migrations_in_numeric_order(void)
 {
-  gchar *root_dir = g_dir_make_tmp("philatelist-migrate-XXXXXX", NULL);
+  gchar *root_dir = g_dir_make_tmp("philata-migrate-XXXXXX", NULL);
   gchar *sqlite_dir = NULL;
   gchar *first = NULL;
   gchar *second = NULL;
-  PhilatelistMigrationPlan *plan = NULL;
+  PhilataMigrationPlan *plan = NULL;
   GError *error = NULL;
 
   g_assert_nonnull(root_dir);
@@ -42,16 +42,16 @@ test_discovers_sqlite_migrations_in_numeric_order(void)
   write_file(first, "-- second\n");
   write_file(second, "-- first\n");
 
-  plan = philatelist_migrate_discover(root_dir, PHILATELIST_DB_BACKEND_SQLITE, &error);
+  plan = philata_migrate_discover(root_dir, PHILATA_DB_BACKEND_SQLITE, &error);
   g_assert_no_error(error);
   g_assert_nonnull(plan);
-  g_assert_cmpuint(philatelist_migration_plan_length(plan), ==, 2);
-  g_assert_cmpuint(philatelist_migration_plan_get(plan, 0)->version, ==, 1);
-  g_assert_cmpstr(philatelist_migration_plan_get(plan, 0)->name, ==, "initial");
-  g_assert_cmpuint(philatelist_migration_plan_get(plan, 1)->version, ==, 2);
-  g_assert_cmpstr(philatelist_migration_plan_get(plan, 1)->name, ==, "indexes");
+  g_assert_cmpuint(philata_migration_plan_length(plan), ==, 2);
+  g_assert_cmpuint(philata_migration_plan_get(plan, 0)->version, ==, 1);
+  g_assert_cmpstr(philata_migration_plan_get(plan, 0)->name, ==, "initial");
+  g_assert_cmpuint(philata_migration_plan_get(plan, 1)->version, ==, 2);
+  g_assert_cmpstr(philata_migration_plan_get(plan, 1)->name, ==, "indexes");
 
-  philatelist_migration_plan_free(plan);
+  philata_migration_plan_free(plan);
   g_assert_cmpint(g_remove(first), ==, 0);
   g_assert_cmpint(g_remove(second), ==, 0);
   g_assert_cmpint(g_rmdir(sqlite_dir), ==, 0);
@@ -65,12 +65,12 @@ test_discovers_sqlite_migrations_in_numeric_order(void)
 static void
 test_selects_backend_specific_directory(void)
 {
-  gchar *root_dir = g_dir_make_tmp("philatelist-migrate-XXXXXX", NULL);
+  gchar *root_dir = g_dir_make_tmp("philata-migrate-XXXXXX", NULL);
   gchar *sqlite_dir = NULL;
   gchar *mariadb_dir = NULL;
   gchar *sqlite_file = NULL;
   gchar *mariadb_file = NULL;
-  PhilatelistMigrationPlan *plan = NULL;
+  PhilataMigrationPlan *plan = NULL;
   GError *error = NULL;
 
   g_assert_nonnull(root_dir);
@@ -82,13 +82,13 @@ test_selects_backend_specific_directory(void)
   write_file(sqlite_file, "-- sqlite\n");
   write_file(mariadb_file, "-- mariadb\n");
 
-  plan = philatelist_migrate_discover(root_dir, PHILATELIST_DB_BACKEND_MARIADB, &error);
+  plan = philata_migrate_discover(root_dir, PHILATA_DB_BACKEND_MARIADB, &error);
   g_assert_no_error(error);
   g_assert_nonnull(plan);
-  g_assert_cmpuint(philatelist_migration_plan_length(plan), ==, 1);
-  g_assert_cmpstr(philatelist_migration_plan_get(plan, 0)->name, ==, "mariadb_only");
+  g_assert_cmpuint(philata_migration_plan_length(plan), ==, 1);
+  g_assert_cmpstr(philata_migration_plan_get(plan, 0)->name, ==, "mariadb_only");
 
-  philatelist_migration_plan_free(plan);
+  philata_migration_plan_free(plan);
   g_assert_cmpint(g_remove(sqlite_file), ==, 0);
   g_assert_cmpint(g_remove(mariadb_file), ==, 0);
   g_assert_cmpint(g_rmdir(sqlite_dir), ==, 0);
@@ -119,12 +119,12 @@ count_rows(sqlite3 *db,
 static void
 test_apply_pending_migrations_auto_detects_and_skips_applied_versions(void)
 {
-  gchar *root_dir = g_dir_make_tmp("philatelist-migrate-XXXXXX", NULL);
+  gchar *root_dir = g_dir_make_tmp("philata-migrate-XXXXXX", NULL);
   gchar *sqlite_dir = NULL;
   gchar *first = NULL;
   gchar *second = NULL;
   gchar *db_path = NULL;
-  PhilatelistConfig config = { 0 };
+  PhilataConfig config = { 0 };
   GError *error = NULL;
   guint applied_count = 0;
   sqlite3 *db = NULL;
@@ -145,11 +145,11 @@ test_apply_pending_migrations_auto_detects_and_skips_applied_versions(void)
   write_file(second,
              "CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL);");
 
-  config.db_backend = PHILATELIST_DB_BACKEND_SQLITE;
+  config.db_backend = PHILATA_DB_BACKEND_SQLITE;
   config.sqlite_path = g_strdup(db_path);
   config.migration_dir = g_strdup(root_dir);
 
-  gboolean ok = philatelist_migrate_apply_pending(&config, &applied_count, &error);
+  gboolean ok = philata_migrate_apply_pending(&config, &applied_count, &error);
   if (!ok && error != NULL) {
     g_printerr("migrate error: %s\n", error->message);
   } else if (!ok) {
@@ -160,7 +160,7 @@ test_apply_pending_migrations_auto_detects_and_skips_applied_versions(void)
   g_assert_cmpuint(applied_count, ==, 2);
 
   applied_count = 999;
-  g_assert_true(philatelist_migrate_apply_pending(&config, &applied_count, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, &applied_count, &error));
   g_assert_no_error(error);
   g_assert_cmpuint(applied_count, ==, 0);
 
@@ -187,8 +187,8 @@ test_apply_pending_migrations_auto_detects_and_skips_applied_versions(void)
 static void
 test_apply_pending_mariadb_migrations_with_live_server(void)
 {
-  PhilatelistConfig config;
-  PhilatelistOrm *orm = NULL;
+  PhilataConfig config;
+  PhilataOrm *orm = NULL;
   GdaDataModel *model = NULL;
   const GValue *value = NULL;
   GError *error = NULL;
@@ -200,25 +200,25 @@ test_apply_pending_mariadb_migrations_with_live_server(void)
   }
 
   init_live_mariadb_config_from_env(&config);
-  g_assert_true(philatelist_migrate_apply_pending(&config, &applied_count, &error));
+  g_assert_true(philata_migrate_apply_pending(&config, &applied_count, &error));
   g_assert_no_error(error);
   g_assert_cmpuint(applied_count, ==, 8);
 
-  orm = philatelist_orm_open(&config, &error);
+  orm = philata_orm_open(&config, &error);
   g_assert_no_error(error);
   g_assert_nonnull(orm);
 
-  model = philatelist_orm_execute_select(orm,
+  model = philata_orm_execute_select(orm,
                                          "SELECT COUNT(*) FROM schema_migrations",
                                          &error);
   g_assert_no_error(error);
   g_assert_nonnull(model);
   value = gda_data_model_get_value_at(model, 0, 0, &error);
   g_assert_no_error(error);
-  g_assert_cmpint((gint) philatelist_orm_value_as_int64(value), ==, 8);
+  g_assert_cmpint((gint) philata_orm_value_as_int64(value), ==, 8);
   g_object_unref(model);
 
-  philatelist_orm_close(orm);
+  philata_orm_close(orm);
   clear_inline_config(&config);
 }
 

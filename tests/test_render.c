@@ -1,21 +1,21 @@
 #include <glib.h>
 #include <glib/gstdio.h>
 
-#include "philatelist/collection.h"
-#include "philatelist/comment.h"
-#include "philatelist/config.h"
-#include "philatelist/render.h"
-#include "philatelist/stamp.h"
-#include "philatelist/tag.h"
+#include "philata/collection.h"
+#include "philata/comment.h"
+#include "philata/config.h"
+#include "philata/render.h"
+#include "philata/stamp.h"
+#include "philata/tag.h"
 
 static void
 test_public_homepage_contains_expected_navigation(void)
 {
-  gchar *html = philatelist_render_public_homepage();
+  gchar *html = philata_render_public_homepage();
 
   g_assert_nonnull(g_strstr_len(html, -1, "<!DOCTYPE html>"));
   g_assert_nonnull(g_strstr_len(html, -1, "/collections"));
-  g_assert_nonnull(g_strstr_len(html, -1, "Philatelist"));
+  g_assert_nonnull(g_strstr_len(html, -1, "Philata"));
 
   g_free(html);
 }
@@ -23,7 +23,7 @@ test_public_homepage_contains_expected_navigation(void)
 static void
 test_admin_login_contains_post_form(void)
 {
-  gchar *html = philatelist_render_admin_login();
+  gchar *html = philata_render_admin_login();
 
   g_assert_nonnull(g_strstr_len(html, -1, "action=\"/admin/login\""));
   g_assert_nonnull(g_strstr_len(html, -1, "method=\"post\""));
@@ -36,8 +36,8 @@ test_admin_login_contains_post_form(void)
 static void
 test_renderer_supports_external_override_templates(void)
 {
-  PhilatelistConfig config = { 0 };
-  gchar *root_dir = g_dir_make_tmp("philatelist-render-override-XXXXXX", NULL);
+  PhilataConfig config = { 0 };
+  gchar *root_dir = g_dir_make_tmp("philata-render-override-XXXXXX", NULL);
   gchar *template_dir = NULL;
   gchar *template_path = NULL;
   gchar *html = NULL;
@@ -59,14 +59,14 @@ test_renderer_supports_external_override_templates(void)
   config.template_render_cache_entries = 64;
   config.template_render_cache_ttl_sec = 60;
 
-  g_assert_true(philatelist_render_configure(&config, &error));
+  g_assert_true(philata_render_configure(&config, &error));
   g_assert_no_error(error);
 
-  html = philatelist_render_public_homepage();
+  html = philata_render_public_homepage();
   g_assert_nonnull(g_strstr_len(html, -1, "Override Home"));
 
   g_free(html);
-  philatelist_render_shutdown();
+  philata_render_shutdown();
   g_assert_cmpint(g_remove(template_path), ==, 0);
   g_assert_cmpint(g_rmdir(template_dir), ==, 0);
   g_assert_cmpint(g_rmdir(root_dir), ==, 0);
@@ -80,21 +80,21 @@ test_renderer_supports_external_override_templates(void)
 static void
 test_stamp_detail_renders_media_image(void)
 {
-  PhilatelistCollection collection = {
+  PhilataCollection collection = {
     .id = 1,
     .slug = (gchar *) "china-1897",
     .title = (gchar *) "China 1897",
     .description = (gchar *) "",
     .is_public = TRUE
   };
-  PhilatelistStamp stamp = {
+  PhilataStamp stamp = {
     .id = 7,
     .collection_id = 1,
     .title = (gchar *) "Red Revenue",
     .description = (gchar *) "Classic overprint",
     .image_path = (gchar *) "images/2024/01/test.jpg"
   };
-  gchar *html = philatelist_render_stamp_detail(&collection, &stamp, NULL);
+  gchar *html = philata_render_stamp_detail(&collection, &stamp, NULL);
 
   g_assert_nonnull(g_strstr_len(html, -1, "src=\"/media/images/2024/01/test.jpg\""));
   g_assert_nonnull(g_strstr_len(html, -1, "loading=\"lazy\""));
@@ -105,21 +105,21 @@ test_stamp_detail_renders_media_image(void)
 static void
 test_stamp_detail_renders_comments_and_form(void)
 {
-  PhilatelistCollection collection = {
+  PhilataCollection collection = {
     .id = 1,
     .slug = (gchar *) "china-1897",
     .title = (gchar *) "China 1897",
     .description = (gchar *) "",
     .is_public = TRUE
   };
-  PhilatelistStamp stamp = {
+  PhilataStamp stamp = {
     .id = 7,
     .collection_id = 1,
     .title = (gchar *) "Red Revenue",
     .description = (gchar *) "",
     .image_path = (gchar *) ""
   };
-  PhilatelistComment comment = {
+  PhilataComment comment = {
     .id = 3,
     .stamp_id = 7,
     .author_name = (gchar *) "Dave",
@@ -132,7 +132,7 @@ test_stamp_detail_renders_comments_and_form(void)
   gchar *html = NULL;
 
   g_ptr_array_add(comments, &comment);
-  html = philatelist_render_stamp_detail(&collection, &stamp, comments);
+  html = philata_render_stamp_detail(&collection, &stamp, comments);
 
   g_assert_nonnull(g_strstr_len(html, -1, "Dave"));
   g_assert_nonnull(g_strstr_len(html, -1, "Wonderful overprint!"));
@@ -147,14 +147,14 @@ test_stamp_detail_renders_comments_and_form(void)
 static void
 test_admin_share_form_has_validity_input(void)
 {
-  PhilatelistCollection collection = {
+  PhilataCollection collection = {
     .id = 1,
     .slug = (gchar *) "album",
     .title = (gchar *) "Album",
     .description = (gchar *) "",
     .is_public = FALSE
   };
-  gchar *html = philatelist_render_admin_share_form(&collection, NULL, "csrf-token");
+  gchar *html = philata_render_admin_share_form(&collection, NULL, "csrf-token");
 
   g_assert_nonnull(g_strstr_len(html, -1, "name=\"valid_days\""));
 
@@ -164,7 +164,7 @@ test_admin_share_form_has_validity_input(void)
 static void
 test_admin_stamp_exif_form_prefills_values_and_targets_exif_endpoint(void)
 {
-  PhilatelistStamp stamp = {
+  PhilataStamp stamp = {
     .id = 42,
     .collection_id = 1,
     .title = (gchar *) "Red Revenue",
@@ -176,7 +176,7 @@ test_admin_stamp_exif_form_prefills_values_and_targets_exif_endpoint(void)
     .exif_gps_latitude = (gchar *) "31/1, 14/1, 0/1",
     .exif_gps_longitude = (gchar *) "121/1, 28/1, 0/1"
   };
-  gchar *html = philatelist_render_admin_stamp_exif_form(&stamp, "csrf-token-xyz");
+  gchar *html = philata_render_admin_stamp_exif_form(&stamp, "csrf-token-xyz");
 
   /* 表单提交到 POST /admin/stamps/<id>/exif，含 CSRF 隐藏字段。 */
   g_assert_nonnull(g_strstr_len(html, -1, "action=\"/admin/stamps/42/exif\""));
@@ -204,7 +204,7 @@ test_admin_stamp_exif_form_prefills_values_and_targets_exif_endpoint(void)
 static void
 test_homepage_contains_search_form(void)
 {
-  gchar *html = philatelist_render_public_homepage();
+  gchar *html = philata_render_public_homepage();
 
   g_assert_nonnull(g_strstr_len(html, -1, "action=\"/search\""));
   g_assert_nonnull(g_strstr_len(html, -1, "name=\"q\""));
@@ -215,7 +215,7 @@ test_homepage_contains_search_form(void)
 static void
 test_homepage_renders_tag_cloud(void)
 {
-  PhilatelistTag region_tag = {
+  PhilataTag region_tag = {
     .id = 1,
     .category = (gchar *) "region",
     .value = (gchar *) "china"
@@ -224,7 +224,7 @@ test_homepage_renders_tag_cloud(void)
   gchar *html = NULL;
 
   g_ptr_array_add(tags, &region_tag);
-  html = philatelist_render_public_homepage_with_collections(NULL, tags);
+  html = philata_render_public_homepage_with_collections(NULL, tags);
 
   g_assert_nonnull(g_strstr_len(html, -1, "/tags/region/china"));
 
@@ -235,14 +235,14 @@ test_homepage_renders_tag_cloud(void)
 static void
 test_stamp_detail_shows_exif_but_hides_gps(void)
 {
-  PhilatelistCollection collection = {
+  PhilataCollection collection = {
     .id = 1,
     .slug = (gchar *) "china-1897",
     .title = (gchar *) "China 1897",
     .description = (gchar *) "",
     .is_public = TRUE
   };
-  PhilatelistStamp stamp = {
+  PhilataStamp stamp = {
     .id = 7,
     .collection_id = 1,
     .title = (gchar *) "Red Revenue",
@@ -254,7 +254,7 @@ test_stamp_detail_shows_exif_but_hides_gps(void)
     .exif_gps_latitude = (gchar *) "31/1, 14/1, 0/1",
     .exif_gps_longitude = (gchar *) "121/1, 28/1, 0/1"
   };
-  gchar *html = philatelist_render_stamp_detail(&collection, &stamp, NULL);
+  gchar *html = philata_render_stamp_detail(&collection, &stamp, NULL);
 
   /* 拍摄时间与相机信息对公众可见。 */
   g_assert_nonnull(g_strstr_len(html, -1, "Canon"));
@@ -270,15 +270,15 @@ test_stamp_detail_shows_exif_but_hides_gps(void)
 static void
 test_stamp_detail_localizes_ui_strings(void)
 {
-  gchar *dir = g_dir_make_tmp("philatelist-render-i18n-XXXXXX", NULL);
+  gchar *dir = g_dir_make_tmp("philata-render-i18n-XXXXXX", NULL);
   gchar *zh = g_build_filename(dir, "zh.ini", NULL);
   gchar *en = g_build_filename(dir, "en.ini", NULL);
-  PhilatelistI18n *i18n = NULL;
-  PhilatelistCollection collection = {
+  PhilataI18n *i18n = NULL;
+  PhilataCollection collection = {
     .id = 1, .slug = (gchar *) "china-1897", .title = (gchar *) "China 1897",
     .description = (gchar *) "", .is_public = TRUE
   };
-  PhilatelistStamp stamp = {
+  PhilataStamp stamp = {
     .id = 7, .collection_id = 1, .title = (gchar *) "Red Revenue",
     .description = (gchar *) "", .image_path = (gchar *) ""
   };
@@ -288,27 +288,27 @@ test_stamp_detail_localizes_ui_strings(void)
   g_file_set_contents(zh, "[messages]\nnav.back_to_collection=返回收藏\ncomment.section=评论\n", -1, NULL);
   g_file_set_contents(en, "[messages]\nnav.back_to_collection=Back to collection\ncomment.section=Comments\n", -1, NULL);
 
-  i18n = philatelist_i18n_new(dir, "zh", NULL);
+  i18n = philata_i18n_new(dir, "zh", NULL);
   g_assert_nonnull(i18n);
-  philatelist_render_set_i18n(i18n);
+  philata_render_set_i18n(i18n);
 
-  philatelist_render_set_request_locale("en");
-  html_en = philatelist_render_stamp_detail(&collection, &stamp, NULL);
+  philata_render_set_request_locale("en");
+  html_en = philata_render_stamp_detail(&collection, &stamp, NULL);
   g_assert_nonnull(g_strstr_len(html_en, -1, "Back to collection"));
   g_assert_nonnull(g_strstr_len(html_en, -1, "Comments"));
 
-  philatelist_render_set_request_locale("zh");
-  html_zh = philatelist_render_stamp_detail(&collection, &stamp, NULL);
+  philata_render_set_request_locale("zh");
+  html_zh = philata_render_stamp_detail(&collection, &stamp, NULL);
   g_assert_nonnull(g_strstr_len(html_zh, -1, "返回收藏"));
   g_assert_nonnull(g_strstr_len(html_zh, -1, "评论"));
 
   /* 复位全局注入，避免影响后续用例。 */
-  philatelist_render_set_i18n(NULL);
-  philatelist_render_set_request_locale(NULL);
+  philata_render_set_i18n(NULL);
+  philata_render_set_request_locale(NULL);
 
   g_free(html_en);
   g_free(html_zh);
-  philatelist_i18n_free(i18n);
+  philata_i18n_free(i18n);
   g_remove(zh);
   g_remove(en);
   g_rmdir(dir);
@@ -320,16 +320,16 @@ test_stamp_detail_localizes_ui_strings(void)
 static void
 test_stamp_detail_escapes_html_in_fields(void)
 {
-  PhilatelistCollection collection = {
+  PhilataCollection collection = {
     .id = 1, .slug = (gchar *) "a", .title = (gchar *) "A",
     .description = (gchar *) "", .is_public = TRUE
   };
-  PhilatelistStamp stamp = {
+  PhilataStamp stamp = {
     .id = 1, .collection_id = 1,
     .title = (gchar *) "<script>alert('xss')</script>",
     .description = (gchar *) "", .image_path = (gchar *) ""
   };
-  gchar *html = philatelist_render_stamp_detail(&collection, &stamp, NULL);
+  gchar *html = philata_render_stamp_detail(&collection, &stamp, NULL);
 
   /* 用户可控字段（标题）中的脚本必须被 HTML 转义，绝不能原样进入页面（XSS）。 */
   g_assert_null(g_strstr_len(html, -1, "<script>alert"));
@@ -341,29 +341,29 @@ test_stamp_detail_escapes_html_in_fields(void)
 static void
 test_homepage_localizes_nav(void)
 {
-  gchar *dir = g_dir_make_tmp("philatelist-nav-i18n-XXXXXX", NULL);
+  gchar *dir = g_dir_make_tmp("philata-nav-i18n-XXXXXX", NULL);
   gchar *zh = g_build_filename(dir, "zh.ini", NULL);
   gchar *en = g_build_filename(dir, "en.ini", NULL);
-  PhilatelistI18n *i18n = NULL;
+  PhilataI18n *i18n = NULL;
   gchar *html = NULL;
 
   g_file_set_contents(zh, "[messages]\nnav.home=首页\nnav.collections=收藏\nnav.admin_login=管理登录\n", -1, NULL);
   g_file_set_contents(en, "[messages]\nnav.home=Home\nnav.collections=Collections\nnav.admin_login=Admin Login\n", -1, NULL);
 
-  i18n = philatelist_i18n_new(dir, "zh", NULL);
+  i18n = philata_i18n_new(dir, "zh", NULL);
   g_assert_nonnull(i18n);
-  philatelist_render_set_i18n(i18n);
+  philata_render_set_i18n(i18n);
 
-  philatelist_render_set_request_locale("en");
-  html = philatelist_render_public_homepage();
+  philata_render_set_request_locale("en");
+  html = philata_render_public_homepage();
   g_assert_nonnull(g_strstr_len(html, -1, ">Home<"));
   g_assert_nonnull(g_strstr_len(html, -1, ">Collections<"));
 
-  philatelist_render_set_i18n(NULL);
-  philatelist_render_set_request_locale(NULL);
+  philata_render_set_i18n(NULL);
+  philata_render_set_request_locale(NULL);
 
   g_free(html);
-  philatelist_i18n_free(i18n);
+  philata_i18n_free(i18n);
   g_remove(zh);
   g_remove(en);
   g_rmdir(dir);

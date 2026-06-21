@@ -1,31 +1,31 @@
-#ifndef PHILATELIST_AUTH_REPO_H
-#define PHILATELIST_AUTH_REPO_H
+#ifndef PHILATA_AUTH_REPO_H
+#define PHILATA_AUTH_REPO_H
 
 #include <glib.h>
 
-#include "philatelist/orm.h"
+#include "philata/orm.h"
 
 G_BEGIN_DECLS
 
-gboolean philatelist_auth_repo_lookup_password_hash(PhilatelistOrm *orm,
+gboolean philata_auth_repo_lookup_password_hash(PhilataOrm *orm,
                                                     const gchar *username,
                                                     gchar **password_hash,
                                                     GError **error);
 
-GPtrArray *philatelist_auth_repo_list_admin_usernames(PhilatelistOrm *orm,
+GPtrArray *philata_auth_repo_list_admin_usernames(PhilataOrm *orm,
                                                       GError **error);
 
-gboolean philatelist_auth_repo_create_admin(PhilatelistOrm *orm,
+gboolean philata_auth_repo_create_admin(PhilataOrm *orm,
                                             const gchar *username,
                                             const gchar *password_hash,
                                             GError **error);
 
-gint philatelist_auth_repo_set_password_hash(PhilatelistOrm *orm,
+gint philata_auth_repo_set_password_hash(PhilataOrm *orm,
                                              const gchar *username,
                                              const gchar *password_hash,
                                              GError **error);
 
-gint philatelist_auth_repo_delete_admin(PhilatelistOrm *orm,
+gint philata_auth_repo_delete_admin(PhilataOrm *orm,
                                         const gchar *username,
                                         GError **error);
 
