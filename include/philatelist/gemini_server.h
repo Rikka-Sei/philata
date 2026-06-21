@@ -22,6 +22,7 @@ typedef struct {
   guint status_code;
   gchar *meta;
   gchar *body;
+  gsize body_length;  /* body 字节数；为 0 时按文本用 strlen(body)（gemtext 兼容） */
 } PhilatelistGeminiResponse;
 
 GQuark philatelist_gemini_error_quark(void);

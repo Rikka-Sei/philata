@@ -6,6 +6,7 @@
 #include "philatelist/input.h"
 #include "philatelist/render.h"
 #include "philatelist/search.h"
+#include "philatelist/storage.h"
 #include "philatelist/stamp.h"
 #include "philatelist/tag.h"
 
@@ -34,27 +35,22 @@ send_gemini_response(GOutputStream *output,
                      GCancellable *cancellable,
                      GError **error)
 {
-  gchar *wire = NULL;
+  gchar *header = NULL;
   gsize written = 0;
   gboolean ok = FALSE;
 
-  if (response->body != NULL && response->status_code == 20) {
-    wire = g_strdup_printf("%02u %s\r\n%s",
-                           response->status_code,
-                           response->meta,
-                           response->body);
-  } else {
-    wire = g_strdup_printf("%02u %s\r\n",
-                           response->status_code,
-                           response->meta);
-  }
+  /* 头部单独写（文本，strlen 安全）；正文按 body_length 写，可携带二进制（图像）。 */
+  header = g_strdup_printf("%02u %s\r\n", response->status_code, response->meta);
+  ok = g_output_stream_write_all(output, header, strlen(header), &written, cancellable, error);
+  g_free(header);
 
-  ok = g_output_stream_write_all(output, wire, strlen(wire), &written, cancellable, error);
+  if (ok && response->body != NULL && response->status_code == 20) {
+    gsize body_len = response->body_length > 0 ? response->body_length : strlen(response->body);
+    ok = g_output_stream_write_all(output, response->body, body_len, &written, cancellable, error);
+  }
   if (ok) {
     ok = g_output_stream_flush(output, cancellable, error);
   }
-
-  g_free(wire);
   return ok;
 }
 
@@ -214,6 +210,17 @@ philatelist_gemini_parse_search_query(const gchar *path,
   return *query != NULL;
 }
 
+/* 按文件扩展名推断图像 MIME（供 Gemini /media/ 返回二进制图像）。 */
+static const gchar *
+gemini_media_mime(const gchar *path)
+{
+  if (g_str_has_suffix(path, ".png")) return "image/png";
+  if (g_str_has_suffix(path, ".jpg") || g_str_has_suffix(path, ".jpeg")) return "image/jpeg";
+  if (g_str_has_suffix(path, ".webp")) return "image/webp";
+  if (g_str_has_suffix(path, ".gif")) return "image/gif";
+  return "application/octet-stream";
+}
+
 gboolean
 philatelist_gemini_dispatch_path(const PhilatelistConfig *config,
                                  const gchar *path,
@@ -229,6 +236,29 @@ philatelist_gemini_dispatch_path(const PhilatelistConfig *config,
                         20,
                         g_strdup("text/gemini; charset=utf-8"),
                         philatelist_render_gemini_homepage());
+    return TRUE;
+  }
+
+  /* 媒体（图像）：仅公开收藏的图像对外提供；私有图像返回 51，避免泄露存在性。
+   * storage 层做路径校验防目录穿越，返回二进制图像主体。 */
+  if (g_str_has_prefix(path, "/media/")) {
+    const gchar *relpath = path + strlen("/media/");
+    gboolean found = FALSE;
+    gboolean is_public = FALSE;
+    guint8 *data = NULL;
+    gsize data_len = 0;
+
+    if (config != NULL && relpath[0] != '\0' &&
+        philatelist_stamp_image_visibility(config, relpath, &found, &is_public, NULL, NULL) &&
+        found && is_public &&
+        philatelist_storage_read_image(config, relpath, &data, &data_len, NULL)) {
+      response->status_code = 20;
+      response->meta = g_strdup(gemini_media_mime(relpath));
+      response->body = (gchar *) data;
+      response->body_length = data_len;
+    } else {
+      set_gemini_response(response, 51, g_strdup("Not Found"), NULL);
+    }
     return TRUE;
   }
 

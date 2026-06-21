@@ -200,6 +200,63 @@ test_dispatches_search_results_from_database(void)
   g_free(migration_dir);
 }
 
+static void
+test_dispatches_public_media_image(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philatelist-gemini-media.db", NULL);
+  gchar *storage_root = g_build_filename(g_get_tmp_dir(), "philatelist-gemini-media-store", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  gchar *img_dir = g_build_filename(storage_root, "images", "t", NULL);
+  gchar *img_abs = g_build_filename(img_dir, "sample.png", NULL);
+  const guint8 png[] = { 0x89, 'P', 'N', 'G', 0x0d, 0x0a, 0x1a, 0x0a };
+  const gchar *relpath = "images/t/sample.png";
+  PhilatelistConfig config;
+  PhilatelistGeminiResponse response = { 0 };
+  PhilatelistGeminiResponse missing = { 0 };
+  gint64 collection_id = 0;
+  gint64 stamp_id = 0;
+  gchar *media_path = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  config.storage_root_dir = g_strdup(storage_root);
+  g_assert_cmpint(g_mkdir_with_parents(img_dir, 0755), ==, 0);
+  g_assert_true(g_file_set_contents(img_abs, (const gchar *) png, sizeof(png), &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_collection_create(&config, "pub", "Public", "", TRUE, &collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_true(philatelist_stamp_create(&config, collection_id, "S", "", relpath, &stamp_id, &error));
+  g_assert_no_error(error);
+
+  /* 公开收藏的图像：返回二进制图像主体（body_length 携带，二进制安全）。 */
+  media_path = g_strdup_printf("/media/%s", relpath);
+  g_assert_true(philatelist_gemini_dispatch_path(&config, media_path, &response));
+  g_assert_cmpuint(response.status_code, ==, 20);
+  g_assert_cmpstr(response.meta, ==, "image/png");
+  g_assert_cmpuint((guint) response.body_length, ==, (guint) sizeof(png));
+  g_assert_cmpint((guchar) response.body[0], ==, 0x89);
+
+  /* 不存在的图像返回 51，不泄露存在性。 */
+  g_assert_true(philatelist_gemini_dispatch_path(&config, "/media/images/t/missing.png", &missing));
+  g_assert_cmpuint(missing.status_code, ==, 51);
+
+  philatelist_gemini_response_clear(&response);
+  philatelist_gemini_response_clear(&missing);
+  g_free(media_path);
+  g_remove(img_abs);
+  g_free(config.storage_root_dir);
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(storage_root);
+  g_free(migration_dir);
+  g_free(img_dir);
+  g_free(img_abs);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -212,6 +269,7 @@ main(int argc, char **argv)
   g_test_add_func("/gemini/dispatch/unknown-path-as-not-found", test_dispatches_unknown_path_as_not_found);
   g_test_add_func("/gemini/dispatch/real-collection-from-database", test_dispatches_real_collection_from_database);
   g_test_add_func("/gemini/dispatch/search-results-from-database", test_dispatches_search_results_from_database);
+  g_test_add_func("/gemini/dispatch/public-media-image", test_dispatches_public_media_image);
 
   return g_test_run();
 }
