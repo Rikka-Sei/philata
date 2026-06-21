@@ -2,6 +2,12 @@
 
 #include <libconfig.h>
 
+gchar *
+philatelist_config_default_path(void)
+{
+  return g_strdup("/etc/philatelist/philatelist.conf");
+}
+
 static void
 init_template_defaults(PhilatelistConfig *config)
 {

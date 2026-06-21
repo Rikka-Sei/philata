@@ -974,6 +974,15 @@ test_logging_defaults_when_section_missing(void)
   g_free(path);
 }
 
+static void
+test_default_config_path_uses_conf_suffix(void)
+{
+  gchar *path = philatelist_config_default_path();
+
+  g_assert_cmpstr(path, ==, "/etc/philatelist/philatelist.conf");
+  g_free(path);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -992,6 +1001,8 @@ main(int argc, char **argv)
                   test_app_starts_with_full_gemini_config);
   g_test_add_func("/config/load/rejects-partial-gemini-config",
                   test_rejects_partial_gemini_configuration);
+  g_test_add_func("/config/default-path/uses-conf-suffix",
+                  test_default_config_path_uses_conf_suffix);
   g_test_add_func("/config/load/loads-limits-overrides",
                   test_loads_limits_overrides);
   g_test_add_func("/config/load/rejects-invalid-limits-values",

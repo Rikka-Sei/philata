@@ -1,13 +1,10 @@
 # Configuration
 
-Philatelist 默认从 `/etc/philatelist/philatelist.ini` 读取配置。
+Philatelist 默认从 `/etc/philatelist/philatelist.conf` 读取配置。
 
-**文件格式**：[libconfig](https://www.hyperrealm.com/libconfig/) 语法（嵌套段 `section: { key = value; };`、字符串带引号、语句以分号结尾）。`.ini` 后缀仅为项目历史命名约定，并非传统 Windows INI（`[section]` + `key=value`）语法。解析基于 libconfig 的 `config_t` API。
+**文件格式**：[libconfig](https://www.hyperrealm.com/libconfig/) 语法（嵌套段 `section: { key = value; };`、字符串带引号、语句以分号结尾）。这是项目主配置的唯一格式。
 
-兼容行为：如 `.ini` 文件不存在但 `/etc/philatelist/philatelist.conf` 存在，程序会使用旧路径并输出
-`using transitional configuration path` 提示，便于逐步迁移。
-
-示例配置文件见 [examples/philatelist.ini](examples/philatelist.ini)。
+示例配置文件见 [examples/philatelist.conf](../examples/philatelist.conf)。
 
 ## HTTP 配置（必填）
 

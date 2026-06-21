@@ -59,13 +59,13 @@ make check         # 运行内置测试套件
 | `philatelist-migrate` | 数据库迁移。子命令：`up`（应用待执行迁移，默认）、`list`（列出待执行迁移），支持 `--dry-run` |
 | `philatelist-backup` | 备份 / 恢复。`philatelist-backup {backup\|restore} 目录`，`-r type:target`（`local`/`scp`/`rsync`）可在备份后异地传输 |
 
-> 上述命令默认读取 `/etc/philatelist/philatelist.ini`，均可用 `-c FILE` 指定配置文件。若 `.ini` 不存在但 `/etc/philatelist/philatelist.conf` 存在，会回退并提示 `using transitional configuration path`。
+> 上述命令默认读取 `/etc/philatelist/philatelist.conf`，均可用 `-c FILE` 指定配置文件。
 
 ## 配置
 
-配置文件采用 **libconfig 语法**（嵌套段 + `key = value;`），而非传统 Windows INI。完整配置项说明见 [docs/configuration.md](docs/configuration.md)，可直接参考的示例见 [examples/philatelist.ini](examples/philatelist.ini)。
+配置文件采用 **libconfig 语法**（嵌套段 + `key = value;`）。完整配置项说明见 [docs/configuration.md](docs/configuration.md)，可直接参考的示例见 [examples/philatelist.conf](examples/philatelist.conf)。
 
-默认配置路径：`/etc/philatelist/philatelist.ini`。
+默认配置路径：`/etc/philatelist/philatelist.conf`。
 
 ## 文档索引
 

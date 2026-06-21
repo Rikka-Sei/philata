@@ -45,17 +45,17 @@ make install        # 默认前缀 /usr/local；可通过 ./configure --prefix=.
 
    ```sh
    install -d -m 0755 /etc/philatelist
-   install -m 0640 examples/philatelist.ini /etc/philatelist/philatelist.ini
+   install -m 0640 examples/philatelist.conf /etc/philatelist/philatelist.conf
    ```
 
-2. 根据环境编辑 `/etc/philatelist/philatelist.ini`（libconfig 语法）。**配置文件可能含口令等敏感信息，权限应收紧**，仅服务运行用户可读：
+2. 根据环境编辑 `/etc/philatelist/philatelist.conf`（libconfig 语法）。**配置文件可能含口令等敏感信息，权限应收紧**，仅服务运行用户可读：
 
    ```sh
-   chown root:_philatelist /etc/philatelist/philatelist.ini   # 按实际运行用户/组调整
-   chmod 0640 /etc/philatelist/philatelist.ini
+   chown root:_philatelist /etc/philatelist/philatelist.conf   # 按实际运行用户/组调整
+   chmod 0640 /etc/philatelist/philatelist.conf
    ```
 
-3. 各配置段与键的完整语义、默认值见 [configuration.md](configuration.md)，可参考的示例见 `examples/philatelist.ini`。
+3. 各配置段与键的完整语义、默认值见 [configuration.md](configuration.md)，可参考的示例见 `examples/philatelist.conf`。
 
 必填项摘要（详见 `configuration.md`）：
 
@@ -71,7 +71,7 @@ make install        # 默认前缀 /usr/local；可通过 ./configure --prefix=.
 
 ```sh
 install -d -m 0750 /var/lib/philatelist
-philatelist-migrate -c /etc/philatelist/philatelist.ini up
+philatelist-migrate -c /etc/philatelist/philatelist.conf up
 ```
 
 ### MariaDB 后端
@@ -88,14 +88,14 @@ FLUSH PRIVILEGES;
 配置文件中填好 `database.host`、`database.port`、`database.database`、`database.user`、`database.password` 后，再执行迁移：
 
 ```sh
-philatelist-migrate -c /etc/philatelist/philatelist.ini up
+philatelist-migrate -c /etc/philatelist/philatelist.conf up
 ```
 
 迁移版本记录在 `schema_migrations` 表中。可用 `list` 或 `--dry-run` 预览待执行迁移：
 
 ```sh
-philatelist-migrate -c /etc/philatelist/philatelist.ini list
-philatelist-migrate -c /etc/philatelist/philatelist.ini --dry-run
+philatelist-migrate -c /etc/philatelist/philatelist.conf list
+philatelist-migrate -c /etc/philatelist/philatelist.conf --dry-run
 ```
 
 ## 5. 媒体存储目录准备
@@ -112,7 +112,7 @@ chown -R _philatelist:_philatelist /var/lib/philatelist/storage   # 按实际运
 首个管理员账号必须通过命令行创建，**不经 Web**：
 
 ```sh
-philatelist-admin -c /etc/philatelist/philatelist.ini create <用户名> <口令>
+philatelist-admin -c /etc/philatelist/philatelist.conf create <用户名> <口令>
 ```
 
 > `philatelist-admin` 在执行命令前会自动应用待执行的数据库迁移，因此可在迁移完成后直接调用。
@@ -128,7 +128,7 @@ philatelist-admin -c /etc/philatelist/philatelist.ini create <用户名> <口令
 主服务以守护进程方式运行，通过 `-c` 指定配置文件：
 
 ```sh
-philatelistd -c /etc/philatelist/philatelist.ini
+philatelistd -c /etc/philatelist/philatelist.conf
 ```
 
 `philatelistd` 监听 `SIGINT` / `SIGTERM` 做优雅退出，建议由系统 init 系统托管，以便开机自启、崩溃重启。
@@ -138,7 +138,7 @@ philatelistd -c /etc/philatelist/philatelist.ini
 ```sh
 #!/bin/ksh
 daemon="/usr/local/sbin/philatelistd"
-daemon_flags="-c /etc/philatelist/philatelist.ini"
+daemon_flags="-c /etc/philatelist/philatelist.conf"
 daemon_user="_philatelist"
 
 . /etc/rc.d/rc.subr
@@ -149,7 +149,7 @@ rc_cmd "$1"
 在 `/etc/rc.conf.local` 中启用：
 
 ```
-philatelist_flags=-c /etc/philatelist/philatelist.ini
+philatelist_flags=-c /etc/philatelist/philatelist.conf
 pkg_scripts="${pkg_scripts} philatelist"
 ```
 
@@ -165,7 +165,7 @@ After=mariadb.service
 Type=simple
 User=_philatelist
 Group=_philatelist
-ExecStart=/usr/local/sbin/philatelistd -c /etc/philatelist/philatelist.ini
+ExecStart=/usr/local/sbin/philatelistd -c /etc/philatelist/philatelist.conf
 Restart=on-failure
 # 确保运行时能找到 GIO TLS 模块（启用 Gemini 时需要）
 Environment=GIO_EXTRA_MODULES=/usr/lib/x86_64-linux-gnu/gio/modules
@@ -204,7 +204,7 @@ systemctl enable --now philatelist
 把数据库文件与媒体目录复制到目标目录（数据库复制为 `database.db`，媒体复制为 `storage/` 子目录）：
 
 ```sh
-philatelist-backup -c /etc/philatelist/philatelist.ini backup /backup/philatelist-$(date +%F)
+philatelist-backup -c /etc/philatelist/philatelist.conf backup /backup/philatelist-$(date +%F)
 ```
 
 ### 异地传输（仅 backup）
@@ -213,15 +213,15 @@ philatelist-backup -c /etc/philatelist/philatelist.ini backup /backup/philatelis
 
 ```sh
 # 复制到本地另一目录
-philatelist-backup -c /etc/philatelist/philatelist.ini \
+philatelist-backup -c /etc/philatelist/philatelist.conf \
   backup /var/tmp/snap -r local:/mnt/backup/philatelist
 
 # scp 到远程主机
-philatelist-backup -c /etc/philatelist/philatelist.ini \
+philatelist-backup -c /etc/philatelist/philatelist.conf \
   backup /var/tmp/snap -r scp:user@remote:/srv/backups/philatelist
 
 # rsync 到远程主机（rsync 尾斜杠语义：复制目录内容）
-philatelist-backup -c /etc/philatelist/philatelist.ini \
+philatelist-backup -c /etc/philatelist/philatelist.conf \
   backup /var/tmp/snap -r rsync:user@remote:/srv/backups/philatelist/
 ```
 
@@ -230,7 +230,7 @@ philatelist-backup -c /etc/philatelist/philatelist.ini \
 ### 恢复
 
 ```sh
-philatelist-backup -c /etc/philatelist/philatelist.ini restore /backup/philatelist-2026-06-21
+philatelist-backup -c /etc/philatelist/philatelist.conf restore /backup/philatelist-2026-06-21
 ```
 
 ### 定时任务建议
@@ -238,7 +238,7 @@ philatelist-backup -c /etc/philatelist/philatelist.ini restore /backup/philateli
 用 cron 定时产生并转存备份，例如每天凌晨：
 
 ```cron
-15 3 * * * _philatelist /usr/local/bin/philatelist-backup -c /etc/philatelist/philatelist.ini backup /var/backup/philatelist/$(date +\%F) -r rsync:backup@nas:/srv/philatelist/
+15 3 * * * _philatelist /usr/local/bin/philatelist-backup -c /etc/philatelist/philatelist.conf backup /var/backup/philatelist/$(date +\%F) -r rsync:backup@nas:/srv/philatelist/
 ```
 
 建议保留若干历史快照并定期校验可恢复性。
@@ -253,7 +253,7 @@ autoreconf -fvi
 make
 make check
 make install                       # 覆盖安装新二进制
-philatelist-migrate -c /etc/philatelist/philatelist.ini up   # 应用新增迁移
+philatelist-migrate -c /etc/philatelist/philatelist.conf up   # 应用新增迁移
 systemctl restart philatelist      # 重启服务（OpenBSD：rcctl restart philatelist）
 ```
 

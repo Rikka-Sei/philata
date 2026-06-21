@@ -8,17 +8,7 @@
 static gchar *
 default_config_path(void)
 {
-  const gchar *default_path = "/etc/philatelist/philatelist.ini";
-  const gchar *legacy_path = "/etc/philatelist/philatelist.conf";
-
-  if (g_file_test(default_path, G_FILE_TEST_EXISTS)) {
-    return g_strdup(default_path);
-  }
-  if (g_file_test(legacy_path, G_FILE_TEST_EXISTS)) {
-    g_message("using transitional configuration path: %s", legacy_path);
-    return g_strdup(legacy_path);
-  }
-  return g_strdup(default_path);
+  return philatelist_config_default_path();
 }
 
 int

@@ -64,6 +64,8 @@ typedef struct {
   gboolean backup_enabled;  /* 是否在管理界面启用备份功能（§9.1）；默认 FALSE，需显式开启 */
 } PhilatelistConfig;
 
+gchar *philatelist_config_default_path(void);
+
 GQuark philatelist_config_error_quark(void);
 
 gboolean philatelist_config_load_file(const gchar *path,
