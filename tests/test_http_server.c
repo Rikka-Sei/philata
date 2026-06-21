@@ -336,7 +336,7 @@ test_dispatches_public_homepage(void)
   g_assert_true(philata_http_dispatch_request(NULL, &request, &response));
   g_assert_cmpuint(response.status_code, ==, 200);
   g_assert_cmpstr(response.content_type, ==, "text/html; charset=utf-8");
-  g_assert_nonnull(g_strstr_len(response.body, -1, "Philata"));
+  g_assert_nonnull(g_strstr_len(response.body, -1, "philata"));
 
   clear_request(&request);
   philata_http_response_clear(&response);

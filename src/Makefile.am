@@ -10,6 +10,7 @@ AM_CPPFLAGS = \
 
 BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/admin/backup.html.tpl \
+	$(top_srcdir)/templates/builtin/admin/settings.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/collection_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/collection_history.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/comments.html.tpl \
@@ -74,6 +75,7 @@ libphilata_la_SOURCES = \
 	domain/search.c \
 	domain/share.c \
 	domain/comment.c \
+	domain/settings.c \
 	repo/auth_repo.c \
 	repo/auth_repo.h \
 	repo/session_repo.c \

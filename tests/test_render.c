@@ -15,7 +15,7 @@ test_public_homepage_contains_expected_navigation(void)
 
   g_assert_nonnull(g_strstr_len(html, -1, "<!DOCTYPE html>"));
   g_assert_nonnull(g_strstr_len(html, -1, "/collections"));
-  g_assert_nonnull(g_strstr_len(html, -1, "Philata"));
+  g_assert_nonnull(g_strstr_len(html, -1, "philata"));
 
   g_free(html);
 }

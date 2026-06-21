@@ -50,6 +50,45 @@ philata_render_apply_request_locale(const gchar *accept_language)
   }
 }
 
+/* 站点品牌（标题/图标）：从数据库 site_settings 注入的全局缓存，避免引擎硬编码品牌名。
+ * 启动时由 app 加载、管理页保存后刷新；读多写少，用互斥量保护跨线程访问（§3 可配置化）。 */
+static GMutex render_branding_lock;
+static gchar *render_site_title = NULL;
+static gchar *render_site_icon = NULL;
+
+void
+philata_render_set_branding(const gchar *title, const gchar *icon)
+{
+  g_mutex_lock(&render_branding_lock);
+  g_free(render_site_title);
+  g_free(render_site_icon);
+  render_site_title = (title != NULL && title[0] != '\0') ? g_strdup(title) : NULL;
+  render_site_icon = (icon != NULL && icon[0] != '\0') ? g_strdup(icon) : NULL;
+  g_mutex_unlock(&render_branding_lock);
+}
+
+/* 返回新分配的当前站点标题；未配置时回退到项目缺省名 "philata"。 */
+static gchar *
+render_site_title_dup(void)
+{
+  gchar *out = NULL;
+  g_mutex_lock(&render_branding_lock);
+  out = g_strdup(render_site_title != NULL ? render_site_title : "philata");
+  g_mutex_unlock(&render_branding_lock);
+  return out;
+}
+
+/* 返回新分配的当前站点图标路径（storage 相对路径）；未配置时为空串。 */
+static gchar *
+render_site_icon_dup(void)
+{
+  gchar *out = NULL;
+  g_mutex_lock(&render_branding_lock);
+  out = g_strdup(render_site_icon != NULL ? render_site_icon : "");
+  g_mutex_unlock(&render_branding_lock);
+  return out;
+}
+
 static PhilataRenderer *
 renderer_new_from_config(const PhilataConfig *config,
                          GError **error)
@@ -153,8 +192,16 @@ build_base_context(const gchar *title,
   PhilataTemplateValue *site = philata_template_value_new_object();
   PhilataTemplateValue *page = philata_template_value_new_object();
 
-  philata_template_value_object_set_take(site, "title",
-                                             philata_template_value_new_string("Philata"));
+  {
+    gchar *site_title = render_site_title_dup();
+    gchar *site_icon = render_site_icon_dup();
+    philata_template_value_object_set_take(site, "title",
+                                           philata_template_value_new_string(site_title));
+    philata_template_value_object_set_take(site, "icon",
+                                           philata_template_value_new_string(site_icon));
+    g_free(site_title);
+    g_free(site_icon);
+  }
   philata_template_value_object_set_take(root, "site", site);
   philata_template_value_object_set_take(root, "nav_items", build_nav_items());
 
@@ -179,8 +226,16 @@ build_base_context_with_page(const gchar *title,
   PhilataTemplateValue *site = philata_template_value_new_object();
   PhilataTemplateValue *page = philata_template_value_new_object();
 
-  philata_template_value_object_set_take(site, "title",
-                                             philata_template_value_new_string("Philata"));
+  {
+    gchar *site_title = render_site_title_dup();
+    gchar *site_icon = render_site_icon_dup();
+    philata_template_value_object_set_take(site, "title",
+                                           philata_template_value_new_string(site_title));
+    philata_template_value_object_set_take(site, "icon",
+                                           philata_template_value_new_string(site_icon));
+    g_free(site_title);
+    g_free(site_icon);
+  }
   philata_template_value_object_set_take(root, "site", site);
   philata_template_value_object_set_take(root, "nav_items", build_nav_items());
   philata_template_value_object_set_take(page, "title",
@@ -505,13 +560,13 @@ gchar *
 philata_render_public_homepage_with_collections(const GPtrArray *collections,
                                                     const GPtrArray *tags)
 {
-  PhilataTemplateValue *context = build_base_context("Philata",
+  PhilataTemplateValue *context = build_base_context("公开收藏",
                                                          "公开收藏",
                                                          "浏览按主题整理的邮票收藏。");
   PhilataTemplateValue *page = philata_template_value_new_object();
 
   philata_template_value_object_set_take(page, "title",
-                                             philata_template_value_new_string("Philata"));
+                                             philata_template_value_new_string("公开收藏"));
   philata_template_value_object_set_take(page, "heading",
                                              philata_template_value_new_string("公开收藏"));
   philata_template_value_object_set_take(page, "summary",
@@ -528,7 +583,7 @@ philata_render_public_homepage_with_collections(const GPtrArray *collections,
                                        context,
                                        "public-home-html",
                                        PHILATA_TEMPLATE_ESCAPE_HTML,
-                                       "<!DOCTYPE html><html><body><h1>Philata</h1><a href=\"/collections\">收藏</a></body></html>");
+                                       "<!DOCTYPE html><html><body><h1>公开收藏</h1><a href=\"/collections\">收藏</a></body></html>");
 }
 
 gchar *
@@ -974,7 +1029,7 @@ gchar *
 philata_render_gemini_homepage(void)
 {
   GPtrArray *collections = build_sample_collections();
-  PhilataTemplateValue *context = build_base_context("Philata",
+  PhilataTemplateValue *context = build_base_context("公开收藏",
                                                          "公开收藏",
                                                          "浏览公开收藏。");
   gchar *gemtext = NULL;
@@ -985,7 +1040,7 @@ philata_render_gemini_homepage(void)
                                           context,
                                           "public-home-gmi",
                                           PHILATA_TEMPLATE_ESCAPE_GEMTEXT,
-                                          "# Philata\n=> /collections 浏览公开收藏\n");
+                                          "# 公开收藏\n=> /collections 浏览公开收藏\n");
 
   g_ptr_array_unref(collections);
   return gemtext;
@@ -1325,4 +1380,37 @@ philata_render_admin_backup(gboolean backup_enabled,
                                        NULL,
                                        PHILATA_TEMPLATE_ESCAPE_HTML,
                                        "<!DOCTYPE html><html><body><h1>备份</h1></body></html>");
+}
+
+/* 管理界面站点设置页：编辑网站标题与图标（§3 可配置化）。
+ * saved 用于回显保存成功；current_* 为当前值预填。 */
+gchar *
+philata_render_admin_settings(const gchar *error_message,
+                              gboolean saved,
+                              const gchar *current_title,
+                              const gchar *current_icon,
+                              const gchar *csrf_token)
+{
+  PhilataTemplateValue *context = build_base_context("站点设置", "站点设置", "配置网站标题与图标。");
+  PhilataTemplateValue *settings = philata_template_value_new_object();
+
+  philata_template_value_object_set_take(settings, "title",
+                                         philata_template_value_new_string(current_title != NULL ? current_title : ""));
+  philata_template_value_object_set_take(settings, "icon",
+                                         philata_template_value_new_string(current_icon != NULL ? current_icon : ""));
+  philata_template_value_object_set_take(context, "settings", settings);
+  philata_template_value_object_set_take(context, "saved",
+                                         philata_template_value_new_bool(saved));
+  philata_template_value_object_set_take(context, "csrf_token",
+                                         philata_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  if (error_message != NULL) {
+    philata_template_value_object_set_take(context, "error_message",
+                                           philata_template_value_new_string(error_message));
+  }
+
+  return render_template_with_fallback("admin/settings.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATA_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>站点设置</h1></body></html>");
 }

@@ -14,6 +14,7 @@
 #include "philata/stamp.h"
 #include "philata/storage.h"
 #include "philata/tag.h"
+#include "philata/settings.h"
 #include <string.h>
 /* 登录暴力破解限流（§6）：按客户端 IP 令牌桶。懒初始化，进程内共享。
  * limits.login_rate_capacity<=0 时禁用（返回 NULL），便于测试与按需关闭。 */
@@ -390,4 +391,62 @@ void philata_handler_admin_backup_post(const PhilataConfig *c, const PhilataHttp
     g_clear_error(&E);
   }
   g_free(backup_dir);
+}
+
+/* /admin/settings GET（§3 可配置化）：管理员可改网站标题与图标，预填当前值。 */
+void philata_handler_admin_settings_get(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r)
+{
+  gchar *title = NULL;
+  gchar *icon = NULL;
+
+  philata_settings_get(c, "site_title", &title, NULL);
+  philata_settings_get(c, "site_icon", &icon, NULL);
+  /* csrf_token 用整段会话 cookie 值（与其他管理表单一致，POST 路由按整串校验）。 */
+  set_html_response(r, 200, philata_render_admin_settings(NULL, FALSE, title, icon,
+                                                          request_cookie_value(q, "philata_session")));
+  g_free(title);
+  g_free(icon);
+}
+
+/* /admin/settings POST：保存标题与（可选）上传的图标，并刷新引擎品牌缓存使其立即生效。
+ * CSRF 由路由层校验。图标上传复用 storage（仅在本次提交了文件时更新）。 */
+void philata_handler_admin_settings_post(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r, const gchar *csrf)
+{
+  gchar *title = request_form_value(q, "site_title");
+  GPtrArray *uploads = request_file_values(q, "site_icon");
+  gchar *icon = NULL;
+  GError *E = NULL;
+
+  philata_settings_get(c, "site_icon", &icon, NULL);
+
+  if (title != NULL) {
+    philata_settings_set(c, "site_title", title, NULL);
+  }
+
+  if (uploads != NULL && uploads->len > 0) {
+    PhilataHttpUpload *up = g_ptr_array_index(uploads, 0);
+    if (up != NULL && up->data != NULL && up->data->len > 0) {
+      gchar *stored = NULL;
+      if (philata_storage_store_image(c, up->filename, up->data->data, up->data->len, &stored, &E)) {
+        g_free(icon);
+        icon = stored;
+        philata_settings_set(c, "site_icon", icon, NULL);
+      } else {
+        g_clear_error(&E);
+      }
+    }
+  }
+
+  {
+    gchar *new_title = NULL;
+    philata_settings_get(c, "site_title", &new_title, NULL);
+    philata_render_set_branding(new_title, icon);
+    g_free(new_title);
+  }
+
+  (void) csrf;
+  set_html_response(r, 200, philata_render_admin_settings(NULL, TRUE, title, icon,
+                                                          request_cookie_value(q, "philata_session")));
+  g_free(title);
+  g_free(icon);
 }

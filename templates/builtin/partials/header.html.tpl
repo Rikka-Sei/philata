@@ -4,7 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>[[ page.title ]] · [[ site.title ]]</title>
-  <link rel="stylesheet" href="/assets/theme.css">
+[% if site.icon %]  <link rel="icon" href="/media/[[ site.icon ]]">
+[% endif %]  <link rel="stylesheet" href="/assets/theme.css">
 </head>
 <body>
   <a class="skip" href="#main">跳到主内容</a>

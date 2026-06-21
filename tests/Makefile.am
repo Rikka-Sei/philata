@@ -40,7 +40,8 @@ check_PROGRAMS = \
 	test_backup \
 	test_rate_limit \
 	test_exif \
-	test_i18n
+	test_i18n \
+	test_settings
 
 dist_noinst_SCRIPTS = \
 	run_mariadb_integration.sh
@@ -74,3 +75,4 @@ test_backup_SOURCES = test_backup.c
 test_rate_limit_SOURCES = test_rate_limit.c
 test_exif_SOURCES = test_exif.c
 test_i18n_SOURCES = test_i18n.c
+test_settings_SOURCES = test_settings.c

@@ -42,6 +42,8 @@ void philata_handler_admin_stamp_new(const PhilataConfig *, const PhilataHttpReq
 void philata_handler_admin_tag_new(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
 void philata_handler_admin_backup_get(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
 void philata_handler_admin_backup_post(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_settings_get(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
+void philata_handler_admin_settings_post(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
 static gsize
 http_limit_default(gsize configured, gsize fallback)
 {
@@ -918,6 +920,16 @@ dispatch_request_inner(const PhilataConfig *config,
       g_free(session_username);
       return TRUE;
     }
+
+    if (g_strcmp0(request->path, "/admin/settings") == 0) {
+      if (!request_session_username(config, request, &session_username)) {
+        set_redirect_response(response, 303, "/admin/login");
+        return TRUE;
+      }
+      philata_handler_admin_settings_get(config, request, response);
+      g_free(session_username);
+      return TRUE;
+    }
   }
 
   if (g_strcmp0(request->method, "POST") == 0 && g_strcmp0(request->path, "/admin/login") == 0) {
@@ -940,6 +952,26 @@ dispatch_request_inner(const PhilataConfig *config,
       return TRUE;
     }
     philata_handler_admin_backup_post(config, request, response, csrf_token);
+    g_free(session_username);
+    g_free(csrf_token);
+    return TRUE;
+  }
+
+  /* /admin/settings POST（§3 可配置化）：管理员认证 + CSRF 保护；保存网站标题与图标。 */
+  if (g_strcmp0(request->method, "POST") == 0 && g_strcmp0(request->path, "/admin/settings") == 0) {
+    if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
+      set_redirect_response(response, 303, "/admin/login");
+      g_free(session_username);
+      g_free(csrf_token);
+      return TRUE;
+    }
+    if (!request_csrf_token_matches_session(request, csrf_token)) {
+      set_html_response(response, 403, philata_render_error_page(403, "请求无效", "CSRF 校验失败"));
+      g_free(session_username);
+      g_free(csrf_token);
+      return TRUE;
+    }
+    philata_handler_admin_settings_post(config, request, response, csrf_token);
     g_free(session_username);
     g_free(csrf_token);
     return TRUE;

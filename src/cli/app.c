@@ -4,6 +4,7 @@
 #include "orm_pool.h"
 #include "philata/migrate.h"
 #include "philata/render.h"
+#include "philata/settings.h"
 #include "philata/thumbnail.h"
 
 PhilataApp *
@@ -32,6 +33,17 @@ philata_app_new(PhilataConfig *config, GError **error)
   if (!philata_render_configure(config, error)) {
     philata_log_error("Renderer startup failed: %s", (*error)->message);
     return NULL;
+  }
+
+  /* 从站点设置注入品牌（标题/图标），引擎据此渲染，避免硬编码（§3 可配置化）。 */
+  {
+    gchar *site_title = NULL;
+    gchar *site_icon = NULL;
+    philata_settings_get(config, "site_title", &site_title, NULL);
+    philata_settings_get(config, "site_icon", &site_icon, NULL);
+    philata_render_set_branding(site_title, site_icon);
+    g_free(site_title);
+    g_free(site_icon);
   }
 
   app = g_new0(PhilataApp, 1);

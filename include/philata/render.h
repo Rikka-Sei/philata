@@ -23,6 +23,8 @@ void philata_render_set_i18n(PhilataI18n *i18n);
 void philata_render_set_request_locale(const gchar *locale);
 /* 依据请求的 Accept-Language 头协商并设置本线程 locale（封装协商，无需暴露 i18n）。 */
 void philata_render_apply_request_locale(const gchar *accept_language);
+/* 注入站点品牌（标题/图标）：引擎渲染时据此输出；启动从 site_settings 加载、管理页保存后刷新。 */
+void philata_render_set_branding(const gchar *title, const gchar *icon);
 
 /* 渲染主题样式表（partials/theme.css.tpl，不转义；供 /assets/theme.css 路由）。 */
 gchar *philata_render_theme_css(void);
@@ -99,6 +101,11 @@ gchar *philata_render_admin_backup(gboolean backup_enabled,
                                        const gchar *message,
                                        gboolean success,
                                        const gchar *csrf_token);
+gchar *philata_render_admin_settings(const gchar *error_message,
+                                     gboolean saved,
+                                     const gchar *current_title,
+                                     const gchar *current_icon,
+                                     const gchar *csrf_token);
 gchar *philata_render_error_page(guint status_code, const gchar *title, const gchar *message);
 
 G_END_DECLS

@@ -76,7 +76,7 @@ test_dispatches_public_homepage(void)
   g_assert_true(philata_gemini_dispatch_path(NULL, "/", &response));
   g_assert_cmpuint(response.status_code, ==, 20);
   g_assert_cmpstr(response.meta, ==, "text/gemini; charset=utf-8");
-  g_assert_nonnull(g_strstr_len(response.body, -1, "# Philata"));
+  g_assert_nonnull(g_strstr_len(response.body, -1, "# philata"));
 
   philata_gemini_response_clear(&response);
 }

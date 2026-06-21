@@ -202,7 +202,7 @@ test_apply_pending_mariadb_migrations_with_live_server(void)
   init_live_mariadb_config_from_env(&config);
   g_assert_true(philata_migrate_apply_pending(&config, &applied_count, &error));
   g_assert_no_error(error);
-  g_assert_cmpuint(applied_count, ==, 8);
+  g_assert_cmpuint(applied_count, ==, 9);
 
   orm = philata_orm_open(&config, &error);
   g_assert_no_error(error);
@@ -215,7 +215,7 @@ test_apply_pending_mariadb_migrations_with_live_server(void)
   g_assert_nonnull(model);
   value = gda_data_model_get_value_at(model, 0, 0, &error);
   g_assert_no_error(error);
-  g_assert_cmpint((gint) philata_orm_value_as_int64(value), ==, 8);
+  g_assert_cmpint((gint) philata_orm_value_as_int64(value), ==, 9);
   g_object_unref(model);
 
   philata_orm_close(orm);
