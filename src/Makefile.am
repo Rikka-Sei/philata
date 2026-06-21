@@ -1,6 +1,5 @@
 AM_CPPFLAGS = \
 	-I$(srcdir)/core \
-	-I$(srcdir)/tmpl \
 	-I$(srcdir)/domain \
 	-I$(srcdir)/repo \
 	-I$(srcdir)/server \
@@ -10,6 +9,7 @@ AM_CPPFLAGS = \
 	$(MAGICKWAND_CFLAGS)
 
 BUILTIN_TEMPLATE_FILES = \
+	$(top_srcdir)/templates/builtin/admin/backup.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/collection_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/collection_history.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/comments.html.tpl \
@@ -22,6 +22,7 @@ BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/admin/tag_form.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/footer.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/header.html.tpl \
+	$(top_srcdir)/templates/builtin/partials/theme.css.tpl \
 	$(top_srcdir)/templates/builtin/public/collection.gmi.tpl \
 	$(top_srcdir)/templates/builtin/public/collection.html.tpl \
 	$(top_srcdir)/templates/builtin/public/collections.gmi.tpl \
@@ -65,14 +66,6 @@ libphilatelist_la_SOURCES = \
 	core/migrate.c \
 	core/storage.c \
 	core/thumbnail.c \
-	tmpl/tmpl_value.c \
-	tmpl/tmpl_lexer.c \
-	tmpl/tmpl_ast.c \
-	tmpl/tmpl_parser.c \
-	tmpl/tmpl_resolver.c \
-	tmpl/tmpl_renderer.c \
-	tmpl/tmpl_engine.c \
-	tmpl/tmpl_std.c \
 	domain/auth.c \
 	domain/session.c \
 	domain/collection.c \

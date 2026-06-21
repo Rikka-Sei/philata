@@ -1,6 +1,5 @@
 AM_CPPFLAGS = \
 	-I$(top_srcdir)/src/core \
-	-I$(top_srcdir)/src/tmpl \
 	-I$(top_srcdir)/src/domain \
 	-I$(top_srcdir)/src/repo \
 	-I$(top_srcdir)/src/server \
@@ -35,8 +34,6 @@ check_PROGRAMS = \
 	test_template \
 	test_thumbnail \
 	test_sql_boundary \
-	test_tmpl_value \
-	test_tmpl_lexer \
 	test_upload_limits \
 	test_log \
 	test_comment \
@@ -70,8 +67,6 @@ test_tag_SOURCES = test_tag.c
 test_template_SOURCES = test_template.c
 test_thumbnail_SOURCES = test_thumbnail.c
 test_sql_boundary_SOURCES = test_sql_boundary.c
-test_tmpl_value_SOURCES = test_tmpl_value.c
-test_tmpl_lexer_SOURCES = test_tmpl_lexer.c
 test_upload_limits_SOURCES = test_upload_limits.c
 test_log_SOURCES = test_log.c
 test_comment_SOURCES = test_comment.c

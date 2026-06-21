@@ -24,6 +24,9 @@ void philatelist_render_set_request_locale(const gchar *locale);
 /* 依据请求的 Accept-Language 头协商并设置本线程 locale（封装协商，无需暴露 i18n）。 */
 void philatelist_render_apply_request_locale(const gchar *accept_language);
 
+/* 渲染主题样式表（partials/theme.css.tpl，不转义；供 /assets/theme.css 路由）。 */
+gchar *philatelist_render_theme_css(void);
+
 gchar *philatelist_render_public_homepage(void);
 gchar *philatelist_render_collection_listing(void);
 gchar *philatelist_render_public_homepage_with_collections(const GPtrArray *collections,

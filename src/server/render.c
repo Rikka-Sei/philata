@@ -2,18 +2,9 @@
 #include "philatelist/i18n.h"
 #include "philatelist/render.h"
 #include "philatelist/template.h"
-#include "template_value_internal.h"
-#include "tmpl_engine.h"
-#include "tmpl_value.h"
-
-extern const TmplBlockProvider tmpl_std_block_for;
-extern const TmplBlockProvider tmpl_std_block_if;
-
-static GHashTable *tmpl_context_from_legacy(PhilatelistTemplateValue *v);
 
 typedef struct {
   PhilatelistTemplateEngine *engine;
-  TmplEngine *new_engine;
 } PhilatelistRenderer;
 
 static GMutex renderer_lock;
@@ -102,7 +93,6 @@ renderer_free(PhilatelistRenderer *renderer)
   }
 
   philatelist_template_engine_free(renderer->engine);
-  if (renderer->new_engine) tmpl_engine_free(renderer->new_engine);
   g_free(renderer);
 }
 
@@ -117,19 +107,6 @@ renderer_ensure_default(void)
     if (global_renderer == NULL && error != NULL) {
       g_warning("failed to initialize default renderer: %s", error->message);
       g_clear_error(&error);
-    }
-    if (global_renderer) {
-      global_renderer->new_engine = tmpl_engine_new(&error);
-      if (global_renderer->new_engine) {
-        tmpl_engine_register_block(global_renderer->new_engine, &tmpl_std_block_for);
-        tmpl_engine_register_block(global_renderer->new_engine, &tmpl_std_block_if);
-        tmpl_engine_load(global_renderer->new_engine, "error-page",
-          "{ title: str, message: str }:{html {head {meta <charset: \"utf-8\"> {}}body {h1 <content: title> {}p <content: message> {}}}}",
-          NULL);
-        tmpl_engine_load(global_renderer->new_engine, "home.html.ntpl",
-          "{ heading: str, summary: str, show_link: bool, collections: list<{ slug: str, title: str }> }:{html{head{meta <charset: \"utf-8\">{}}body{h1 <content: heading>{}p <content: summary>{}tmpl:if <cond: \"show_link\">{a <href: \"/collections\", content: \"查看收藏\">{}}ul{tmpl:for <iter: \"collections\", item: \"c\">{li{a <href: \"/collections/\", content: c.title>{}}}}}}}",
-          NULL);
-      }
     }
   }
   g_mutex_unlock(&renderer_lock);
@@ -279,6 +256,12 @@ build_stamp_value(const PhilatelistStamp *stamp)
                                              philatelist_template_value_new_string(stamp != NULL && stamp->exif_camera_make != NULL ? stamp->exif_camera_make : ""));
   philatelist_template_value_object_set_take(value, "exif_camera_model",
                                              philatelist_template_value_new_string(stamp != NULL && stamp->exif_camera_model != NULL ? stamp->exif_camera_model : ""));
+  philatelist_template_value_object_set_take(value, "has_exif",
+                                             philatelist_template_value_new_bool(
+                                               stamp != NULL && (
+                                                 (stamp->exif_taken_at != NULL && stamp->exif_taken_at[0] != '\0') ||
+                                                 (stamp->exif_camera_make != NULL && stamp->exif_camera_make[0] != '\0') ||
+                                                 (stamp->exif_camera_model != NULL && stamp->exif_camera_model[0] != '\0'))));
 
   return value;
 }
@@ -430,22 +413,6 @@ render_template_with_fallback(const gchar *template_name,
   gchar *rendered = NULL;
   GError *error = NULL;
 
-  if (renderer && renderer->new_engine) {
-    const gchar *ntpl_name = template_name;
-    gchar *dot_tpl = strstr(ntpl_name, ".tpl");
-    gchar ntpl_buf[256];
-    if (dot_tpl) {
-      gsize len = dot_tpl - ntpl_name;
-      g_snprintf(ntpl_buf, sizeof(ntpl_buf), "%.*s.ntpl", (int)len, ntpl_name);
-      ntpl_name = ntpl_buf;
-    }
-    GHashTable *new_ctx = context ? tmpl_context_from_legacy(context) : NULL;
-    rendered = tmpl_engine_render(renderer->new_engine, ntpl_name, new_ctx, &error);
-    if (new_ctx) g_hash_table_unref(new_ctx);
-    if (rendered) { philatelist_template_value_free(context); return rendered; }
-    if (error) g_clear_error(&error);
-  }
-
   if (renderer != NULL) {
     rendered = philatelist_template_engine_render(renderer->engine,
                                                   template_name, context, cache_key,
@@ -461,77 +428,17 @@ render_template_with_fallback(const gchar *template_name,
   return g_strdup(fallback_output);
 }
 
-static TmplValue *
-tmpl_value_from_legacy_value(const PhilatelistTemplateValue *legacy)
+/* 渲染主题样式表：从 partials/theme.css.tpl 以「不转义」模式渲染，
+ * 可被配置的 override 目录覆盖（§5.2 主题系统）。 */
+gchar *
+philatelist_render_theme_css(void)
 {
-  TmplValue *mapped = NULL;
-
-  if (legacy == NULL) {
-    return tmpl_value_new_null();
-  }
-
-  switch (legacy->type) {
-    case PHILATELIST_TEMPLATE_VALUE_STRING:
-    case PHILATELIST_TEMPLATE_VALUE_SAFE_STRING:
-      return tmpl_value_new_str(legacy->data.string_value != NULL ? legacy->data.string_value : "");
-    case PHILATELIST_TEMPLATE_VALUE_BOOL:
-      return tmpl_value_new_bool(legacy->data.bool_value);
-    case PHILATELIST_TEMPLATE_VALUE_INT64:
-      return tmpl_value_new_int(legacy->data.int64_value);
-    case PHILATELIST_TEMPLATE_VALUE_LIST:
-      mapped = tmpl_value_new_list();
-      for (guint i = 0; legacy->data.list_value != NULL && i < legacy->data.list_value->len; i++) {
-        PhilatelistTemplateValue *child = g_ptr_array_index(legacy->data.list_value, i);
-        tmpl_value_list_append(mapped, tmpl_value_from_legacy_value(child));
-      }
-      return mapped;
-    case PHILATELIST_TEMPLATE_VALUE_OBJECT: {
-      GHashTableIter iter;
-      gpointer key = NULL;
-      gpointer value = NULL;
-
-      mapped = tmpl_value_new_map();
-      if (legacy->data.object_value != NULL) {
-        g_hash_table_iter_init(&iter, legacy->data.object_value);
-        while (g_hash_table_iter_next(&iter, &key, &value)) {
-          tmpl_value_map_set(mapped,
-                             (const gchar *) key,
-                             tmpl_value_from_legacy_value((PhilatelistTemplateValue *) value));
-        }
-      }
-      return mapped;
-    }
-    default:
-      return tmpl_value_new_null();
-  }
-}
-
-static GHashTable *
-tmpl_context_from_legacy(PhilatelistTemplateValue *legacy)
-{
-  GHashTable *ctx = g_hash_table_new_full(g_str_hash,
-                                          g_str_equal,
-                                          g_free,
-                                          (GDestroyNotify) tmpl_value_free);
-
-  if (legacy == NULL || legacy->type != PHILATELIST_TEMPLATE_VALUE_OBJECT ||
-      legacy->data.object_value == NULL) {
-    return ctx;
-  }
-
-  {
-    GHashTableIter iter;
-    gpointer key = NULL;
-    gpointer value = NULL;
-
-    g_hash_table_iter_init(&iter, legacy->data.object_value);
-    while (g_hash_table_iter_next(&iter, &key, &value)) {
-      g_hash_table_insert(ctx,
-                          g_strdup((const gchar *) key),
-                          tmpl_value_from_legacy_value((PhilatelistTemplateValue *) value));
-    }
-  }
-  return ctx;
+  PhilatelistTemplateValue *context = philatelist_template_value_new_object();
+  return render_template_with_fallback("partials/theme.css.tpl",
+                                       context,
+                                       "theme-css",
+                                       PHILATELIST_TEMPLATE_ESCAPE_NONE,
+                                       "body{font-family:Georgia,serif;color:#1b1b1a;background:#fbfaf7}");
 }
 
 gboolean
@@ -1357,18 +1264,15 @@ philatelist_render_gemini_stamp_listing(void)
 gchar *
 philatelist_render_error_page(guint status_code, const gchar *title, const gchar *message)
 {
-  PhilatelistRenderer *r = renderer_ensure_default();
-  if (r->new_engine) {
-    GHashTable *ctx = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, (GDestroyNotify)tmpl_value_free);
-    g_hash_table_insert(ctx, g_strdup("title"), tmpl_value_new_str(title));
-    g_hash_table_insert(ctx, g_strdup("message"), tmpl_value_new_str(message ? message : ""));
-    GError *error = NULL;
-    gchar *output = tmpl_engine_render(r->new_engine, "error-page", ctx, &error);
-    g_hash_table_unref(ctx);
-    if (output) return output;
-    if (error) g_clear_error(&error);
-  }
-  return g_strdup_printf("<html><body><h1>%s</h1></body></html>", title);
+  gchar *etitle = g_markup_escape_text(title ? title : "", -1);
+  gchar *emessage = g_markup_escape_text(message ? message : "", -1);
+  gchar *output = g_strdup_printf(
+    "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+    "<title>%u %s</title></head><body><h1>%s</h1><p>%s</p></body></html>",
+    status_code, etitle, etitle, emessage);
+  g_free(etitle);
+  g_free(emessage);
+  return output;
 }
 
 /* 管理界面备份页（§9.1）：显示 backup.enabled 开关状态与备份目录，

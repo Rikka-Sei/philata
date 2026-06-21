@@ -8,7 +8,25 @@
 
 #include <glib/gstdio.h>
 
-#include "template_value_internal.h"
+typedef enum {
+  PHILATELIST_TEMPLATE_VALUE_STRING,
+  PHILATELIST_TEMPLATE_VALUE_SAFE_STRING,
+  PHILATELIST_TEMPLATE_VALUE_BOOL,
+  PHILATELIST_TEMPLATE_VALUE_INT64,
+  PHILATELIST_TEMPLATE_VALUE_OBJECT,
+  PHILATELIST_TEMPLATE_VALUE_LIST
+} PhilatelistTemplateValueType;
+
+struct _PhilatelistTemplateValue {
+  PhilatelistTemplateValueType type;
+  union {
+    gchar *string_value;
+    gboolean bool_value;
+    gint64 int64_value;
+    GHashTable *object_value;  /* key=gchar*, value=PhilatelistTemplateValue* */
+    GPtrArray *list_value;     /* 元素为 PhilatelistTemplateValue* */
+  } data;
+};
 
 typedef enum {
   TEMPLATE_NODE_TEXT,

@@ -1,18 +1,15 @@
 [% include "partials/header.html.tpl" %]
-<section>
-  <h2>[[ collection.title ]] 的修订历史</h2>
-  <p><a href="/admin/collections/[[ collection.slug ]]/edit">返回编辑</a></p>
-  <ul>
-[% for item in revisions %]    <li>
-      <p><strong>[[ item.revision_action ]]</strong> [[ item.recorded_at ]]</p>
-      <p>Slug: [[ item.slug ]]</p>
-      <p>标题: [[ item.title ]]</p>
-[% if item.description %]      <p>描述: [[ item.description ]]</p>
-[% endif %]      <form action="/admin/collection-revisions/[[ item.id ]]/restore" method="post">
-        <input type="hidden" name="csrf_token" value="[[ page.csrf_token ]]">
-        <button type="submit">restore</button>
-      </form>
-    </li>
-[% endfor %]  </ul>
-</section>
+<p class="eyebrow">管理</p>
+<h1>修订历史</h1>
+<p class="lede">[[ collection.title ]] 的版本修订与恢复。</p>
+<p><a class="btn-ghost" href="/admin/collections/[[ collection.slug ]]/edit">返回编辑</a></p>
+<h2>修订记录</h2>
+<ul class="stack-list">
+[% for item in revisions %]  <li>
+    <h3>[[ item.title ]]</h3>
+    <p class="meta">[[ item.revision_action ]] · [[ item.recorded_at ]] · [[ item.slug ]]</p>
+[% if item.description %]    <p>[[ item.description ]]</p>
+[% endif %]    <form action="/admin/collection-revisions/[[ item.id ]]/restore" method="post"><input type="hidden" name="csrf_token" value="[[ page.csrf_token ]]"><button class="btn-ghost" type="submit">恢复此版本</button></form>
+  </li>
+[% endfor %]</ul>
 [% include "partials/footer.html.tpl" %]
