@@ -15,18 +15,18 @@
 }
 *{box-sizing:border-box}
 html{font-size:17px}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--serif);
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-family:var(--serif);
   line-height:1.65;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 a{color:var(--accent);text-underline-offset:2px;text-decoration-thickness:1px}
 a:hover{text-decoration-thickness:2px}
 img{max-width:100%;height:auto;display:block}
 .skip{position:absolute;left:-999px}
 .skip:focus{left:1rem;top:1rem;background:var(--paper);padding:.5rem 1rem;border:1px solid var(--accent)}
-.topbar{max-width:var(--wide);margin:0 auto;padding:1.5rem 1.5rem 0}
+.topbar{width:100%;max-width:var(--wide);margin:0 auto;padding:1.5rem 1.5rem 0}
 .site-nav{display:flex;gap:1.5rem;flex-wrap:wrap;font-family:var(--mono);font-size:.7rem;letter-spacing:.18em;text-transform:uppercase}
 .site-nav a{color:var(--muted);text-decoration:none}
 .site-nav a:hover{color:var(--accent)}
-.page{max-width:var(--wide);margin:0 auto;padding:3rem 1.5rem 4.5rem}
+.page{flex:1 0 auto;width:100%;max-width:var(--wide);margin:0 auto;padding:3rem 1.5rem 4.5rem}
 .page.wide{max-width:var(--wide)}
 h1,h2,h3{font-family:var(--serif);line-height:1.2;font-weight:700}
 h1{font-size:2.8rem;line-height:1.04;letter-spacing:-.015em;margin:0 0 .5rem}
@@ -53,8 +53,12 @@ p{margin:.6rem 0}
 .facts div{display:flex;gap:1rem;padding:.5rem 0;border-bottom:1px solid var(--rule)}
 .facts dt{font-family:var(--mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);min-width:9rem}
 .facts dd{margin:0}
-.searchbar{display:flex;gap:.5rem;margin:1.4rem 0;max-width:var(--measure)}
-.searchbar input[type=search]{flex:1}
+.searchbar{display:flex;align-items:stretch;margin:1.4rem 0;max-width:34rem;border:1px solid var(--rule);background:var(--paper)}
+.searchbar:focus-within{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.searchbar input[type=search]{flex:1;border:0;background:transparent;font-family:var(--serif);font-size:1rem;padding:.55rem .75rem;color:var(--ink)}
+.searchbar input[type=search]:focus{outline:none;box-shadow:none}
+.searchbar button{border:0;border-left:1px solid var(--rule);background:transparent;color:var(--accent);font-family:var(--mono);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;padding:0 1.1rem;cursor:pointer}
+.searchbar button:hover{background:var(--accent);color:#fff}
 .stack-list{list-style:none;padding:0;margin:1.2rem 0}
 .stack-list li{padding:.7rem 0;border-bottom:1px solid var(--rule)}
 form.stack{max-width:34rem}

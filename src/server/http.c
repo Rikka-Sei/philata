@@ -771,14 +771,14 @@ dispatch_request_inner(const PhilatelistConfig *config,
     set_binary_response(response, 200, "application/json", data, sizeof(health_body) - 1);
     return TRUE;
   }
-  /* 主题样式表（§5.2 主题系统 + §7 缓存）：渲染 partials/theme.css.tpl，
-   * 可被 override 目录覆盖；带 Cache-Control 便于浏览器缓存。 */
+  /* 主题样式表（§5.2 主题系统）：渲染 partials/theme.css.tpl，可被 override 目录覆盖。
+   * 用 no-cache 让浏览器每次校验——主题/CSS 变更后即时可见，避免旧样式被长期缓存。 */
   if (g_strcmp0(request->method, "GET") == 0 &&
       g_strcmp0(request->path, "/assets/theme.css") == 0) {
     gchar *css = philatelist_render_theme_css();
     set_binary_response(response, 200, "text/css; charset=utf-8",
                         (guint8 *) css, css != NULL ? strlen(css) : 0);
-    set_response_header(response, "Cache-Control", "public, max-age=3600");
+    set_response_header(response, "Cache-Control", "no-cache");
     return TRUE;
   }
   if (g_strcmp0(request->method, "GET") == 0) {
