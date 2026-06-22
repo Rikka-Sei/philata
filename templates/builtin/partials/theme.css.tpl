@@ -65,6 +65,9 @@ form.stack{max-width:34rem}
 label{display:block;font-family:var(--mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin:1rem 0 .3rem}
 input[type=text],input[type=search],input[type=password],input[type=email],input[type=file],textarea,select{
   width:100%;font-family:var(--serif);font-size:1rem;padding:.5rem .6rem;background:var(--paper);border:1px solid var(--rule);color:var(--ink)}
+input[type=file]{padding:.35rem .6rem}
+input[type=file]::file-selector-button{font-family:var(--mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;padding:.4rem .9rem;margin-right:.8rem;background:transparent;color:var(--accent);border:1px solid var(--accent);cursor:pointer}
+input[type=file]::file-selector-button:hover{background:var(--accent);color:#fff}
 textarea{min-height:7rem;resize:vertical}
 input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 button,.btn,.btn-ghost{font-family:var(--mono);font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;padding:.5rem 1.1rem;background:transparent;color:var(--accent);border:1px solid var(--accent);cursor:pointer;text-decoration:none;display:inline-block}
