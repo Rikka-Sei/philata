@@ -234,7 +234,8 @@ build_session_cookie_value(const PhilataConfig *config,
     return g_strdup_printf("philata_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0%s",
                            secure_flag);
   }
-  return g_strdup_printf("philata_session=%s; HttpOnly; Path=/; SameSite=Lax%s",
+  /* Max-Age 与会话表 TTL（1 天）一致：使登录在关闭浏览器后仍持久，而非会话级 cookie。 */
+  return g_strdup_printf("philata_session=%s; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400%s",
                          token != NULL ? token : "", secure_flag);
 }
 
