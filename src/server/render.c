@@ -28,6 +28,21 @@ philata_render_set_request_locale(const gchar *locale)
   g_private_replace(&render_locale_private, locale != NULL ? g_strdup(locale) : NULL);
 }
 
+/* 当前请求是否已认证（管理员）：HTTP 工作线程每请求设置，导航据此切换「管理登录/管理面板」。 */
+static GPrivate render_auth_private = G_PRIVATE_INIT(NULL);
+
+void
+philata_render_set_request_authenticated(gboolean authenticated)
+{
+  g_private_set(&render_auth_private, GINT_TO_POINTER(authenticated ? 1 : 0));
+}
+
+static gboolean
+render_request_authenticated(void)
+{
+  return GPOINTER_TO_INT(g_private_get(&render_auth_private)) != 0;
+}
+
 /* 翻译 UI 键：用注入的全局目录 + 本线程当前请求 locale；未配置则原样返回键名。 */
 static const gchar *
 render_tr(const gchar *key)
@@ -174,10 +189,17 @@ build_nav_items(void)
   philata_template_value_list_append_take(items, item);
 
   item = philata_template_value_new_object();
-  philata_template_value_object_set_take(item, "href",
-                                             philata_template_value_new_string("/admin/login"));
-  philata_template_value_object_set_take(item, "label",
-                                             philata_template_value_new_string(render_tr("nav.admin_login")));
+  if (render_request_authenticated()) {
+    philata_template_value_object_set_take(item, "href",
+                                               philata_template_value_new_string("/admin"));
+    philata_template_value_object_set_take(item, "label",
+                                               philata_template_value_new_string(render_tr("nav.admin_panel")));
+  } else {
+    philata_template_value_object_set_take(item, "href",
+                                               philata_template_value_new_string("/admin/login"));
+    philata_template_value_object_set_take(item, "label",
+                                               philata_template_value_new_string(render_tr("nav.admin_login")));
+  }
   philata_template_value_list_append_take(items, item);
 
   return items;

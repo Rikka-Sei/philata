@@ -766,6 +766,13 @@ dispatch_request_inner(const PhilataConfig *config,
   /* 依据请求语言协商并设置本线程 locale（§5.5）；各页面渲染据此选择 UI 语言。 */
   philata_render_apply_request_locale(request->accept_language);
 
+  /* 标记本请求登录态：导航据此显示「管理登录」或「管理面板」。无会话 cookie 时快速判否。 */
+  {
+    gchar *auth_user = NULL;
+    philata_render_set_request_authenticated(request_session_username(config, request, &auth_user));
+    g_free(auth_user);
+  }
+
   /* 健康检查端点（§8）：无认证，返回 JSON 状态，供负载均衡/监控探活。 */
   if (g_strcmp0(request->method, "GET") == 0 &&
       g_strcmp0(request->path, "/health") == 0) {
@@ -823,6 +830,14 @@ dispatch_request_inner(const PhilataConfig *config,
     }
 
     if (g_strcmp0(request->path, "/admin/login") == 0) {
+      {
+        gchar *logged_in = NULL;
+        if (request_session_username(config, request, &logged_in)) {
+          g_free(logged_in);
+          set_redirect_response(response, 303, "/admin");
+          return TRUE;
+        }
+      }
       philata_handler_admin_login_get(config, response);
       return TRUE;
     }

@@ -67,7 +67,7 @@ input[type=text],input[type=search],input[type=password],input[type=email],input
   width:100%;font-family:var(--serif);font-size:1rem;padding:.5rem .6rem;background:var(--paper);border:1px solid var(--rule);color:var(--ink)}
 textarea{min-height:7rem;resize:vertical}
 input:focus,textarea:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-button,.btn{font-family:var(--mono);font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;padding:.5rem 1.1rem;background:transparent;color:var(--accent);border:1px solid var(--accent);cursor:pointer;text-decoration:none;display:inline-block}
+button,.btn,.btn-ghost{font-family:var(--mono);font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;padding:.5rem 1.1rem;background:transparent;color:var(--accent);border:1px solid var(--accent);cursor:pointer;text-decoration:none;display:inline-block}
 button:hover,.btn:hover{background:var(--accent);color:#fff}
 .btn-ghost{background:transparent;color:var(--accent)}
 .btn-ghost:hover{background:var(--accent-soft)}

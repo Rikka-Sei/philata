@@ -23,6 +23,8 @@ void philata_render_set_i18n(PhilataI18n *i18n);
 void philata_render_set_request_locale(const gchar *locale);
 /* 依据请求的 Accept-Language 头协商并设置本线程 locale（封装协商，无需暴露 i18n）。 */
 void philata_render_apply_request_locale(const gchar *accept_language);
+/* 设置本请求是否已认证（管理员）：导航据此切换「管理登录/管理面板」入口。 */
+void philata_render_set_request_authenticated(gboolean authenticated);
 /* 注入站点品牌（标题/图标）：引擎渲染时据此输出；启动从 site_settings 加载、管理页保存后刷新。 */
 void philata_render_set_branding(const gchar *title, const gchar *icon);
 
