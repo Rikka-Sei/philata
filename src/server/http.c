@@ -234,9 +234,12 @@ build_session_cookie_value(const PhilataConfig *config,
     return g_strdup_printf("philata_session=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0%s",
                            secure_flag);
   }
-  /* Max-Age 与会话表 TTL（1 天）一致：使登录在关闭浏览器后仍持久，而非会话级 cookie。 */
-  return g_strdup_printf("philata_session=%s; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400%s",
-                         token != NULL ? token : "", secure_flag);
+  /* Max-Age 与会话表 TTL 由同一配置 session_ttl_sec 驱动，保证 cookie 与会话同步过期（§3.2）。 */
+  {
+    guint ttl = (config != NULL && config->session_ttl_sec > 0) ? config->session_ttl_sec : 86400;
+    return g_strdup_printf("philata_session=%s; HttpOnly; Path=/; SameSite=Lax; Max-Age=%u%s",
+                           token != NULL ? token : "", ttl, secure_flag);
+  }
 }
 
 static enum MHD_Result
@@ -766,8 +769,14 @@ dispatch_request_inner(const PhilataConfig *config,
   /* 依据请求语言协商并设置本线程 locale（§5.5）；各页面渲染据此选择 UI 语言。 */
   philata_render_apply_request_locale(request->accept_language);
 
-  /* 标记本请求登录态：导航据此显示「管理登录」或「管理面板」。无会话 cookie 时快速判否。 */
-  {
+  /* 标记本请求登录态：导航据此显示「管理登录」或「管理面板」。
+   * 仅对会渲染页面/导航的路由查询会话；/health、/assets、/media 等资源路由跳过，
+   * 避免每个静态/媒体请求都多打一次会话校验 DB 查询（§7 性能）。 */
+  if (g_strcmp0(request->path, "/health") == 0 ||
+      g_strcmp0(request->path, "/assets/theme.css") == 0 ||
+      g_str_has_prefix(request->path, "/media/")) {
+    philata_render_set_request_authenticated(FALSE);
+  } else {
     gchar *auth_user = NULL;
     philata_render_set_request_authenticated(request_session_username(config, request, &auth_user));
     g_free(auth_user);

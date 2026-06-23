@@ -33,6 +33,7 @@ typedef struct {
   gboolean gemini_enabled;
   gchar *tls_cert_file;
   gboolean cookie_secure;  /* Set-Cookie 是否带 Secure 标志；HTTPS/TLS 部署应开启（§6） */
+  guint session_ttl_sec;   /* 会话有效期秒数：同时驱动 DB 会话过期与 Cookie Max-Age（§3.2，避免硬编码） */
   gchar *tls_key_file;
   PhilataDbBackend db_backend;
   gchar *sqlite_path;

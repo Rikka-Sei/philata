@@ -97,10 +97,10 @@ generate_session_token(GError **error)
 }
 
 static gchar *
-timestamp_plus_one_day(void)
+timestamp_plus_seconds(gint64 seconds)
 {
   GDateTime *now = g_date_time_new_now_utc();
-  GDateTime *future = g_date_time_add_days(now, 1);
+  GDateTime *future = g_date_time_add_seconds(now, (gdouble) seconds);
   gchar *text = g_date_time_format(future, "%Y-%m-%dT%H:%M:%SZ");
 
   g_date_time_unref(future);
@@ -180,7 +180,9 @@ philata_session_create_for_admin(const PhilataConfig *config,
     return FALSE;
   }
 
-  expires_at = timestamp_plus_one_day();
+  expires_at = timestamp_plus_seconds(config != NULL && config->session_ttl_sec > 0
+                                          ? (gint64) config->session_ttl_sec
+                                          : 86400);
   ok = philata_session_repo_create(orm, admin_id, generated_token,
                                        expires_at, error);
   if (ok) {

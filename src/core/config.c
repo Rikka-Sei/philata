@@ -39,6 +39,7 @@ static void
 init_database_defaults(PhilataConfig *config)
 {
   config->db_pool_size = 10;
+  config->session_ttl_sec = 86400;
 }
 
 static void
@@ -345,6 +346,12 @@ philata_config_load_file(const gchar *path,
     int bool_value = 0;
     if (config_lookup_bool(&parser, "server.cookie_secure", &bool_value)) {
       config->cookie_secure = bool_value != 0;
+    }
+    {
+      int ttl_value = 0;
+      if (config_lookup_int(&parser, "server.session_ttl_sec", &ttl_value) && ttl_value > 0) {
+        config->session_ttl_sec = (guint) ttl_value;
+      }
     }
   }
 
