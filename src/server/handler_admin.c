@@ -536,3 +536,32 @@ void philata_handler_admin_tag_remove_post(const PhilataConfig *c, const Philata
   g_free(value);
   g_free(loc);
 }
+
+/* 分享链接列表页 GET：列出某收藏的分享链接。 */
+void philata_handler_admin_share_list_get(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r, const gchar *slug)
+{
+  PhilataCollection *col = NULL;
+  GPtrArray *links = NULL;
+  if (c != NULL && philata_collection_get_by_slug(c, slug, &col, NULL) && col != NULL) {
+    philata_share_list_for_collection(c, col->id, &links, NULL);
+    set_html_response(r, 200, philata_render_admin_share_list(slug, links,
+      request_cookie_value(q, "philata_session")));
+    if (links != NULL) g_ptr_array_unref(links);
+    philata_collection_free(col);
+  } else {
+    set_html_response(r, 404, philata_render_error_page(404, "未找到", "页面不存在"));
+  }
+}
+
+/* 撤销分享链接 POST：撤销后重定向回分享列表。CSRF 由路由层校验。 */
+void philata_handler_admin_share_revoke_post(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r, const gchar *slug, const gchar *token, const gchar *csrf)
+{
+  gchar *loc = g_strdup_printf("/admin/collections/%s/shares", slug != NULL ? slug : "");
+  (void) q;
+  (void) csrf;
+  if (token != NULL) {
+    philata_share_revoke(c, token, NULL);
+  }
+  set_redirect_response(r, 303, loc);
+  g_free(loc);
+}

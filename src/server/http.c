@@ -38,6 +38,8 @@ void philata_handler_admin_collection_new(const PhilataConfig *, const PhilataHt
 void philata_handler_admin_collection_edit(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
 void philata_handler_admin_collection_history(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
 void philata_handler_admin_share_new(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_share_list_get(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_share_revoke_post(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *, const gchar *, const gchar *);
 void philata_handler_admin_stamp_new(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
 void philata_handler_admin_tag_new(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
 void philata_handler_admin_backup_get(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
@@ -920,6 +922,17 @@ dispatch_request_inner(const PhilataConfig *config,
     }
 
     if (g_str_has_prefix(request->path, "/admin/collections/") &&
+        g_str_has_suffix(request->path, "/shares")) {
+      gsize slug_len = strlen(request->path) - strlen("/admin/collections/") - strlen("/shares");
+      gchar *slug = g_strndup(request->path + strlen("/admin/collections/"), slug_len);
+      if (!request_session_username(config, request, &session_username)) {
+        g_free(slug); set_redirect_response(response, 303, "/admin/login"); return TRUE;
+      }
+      philata_handler_admin_share_list_get(config, request, response, slug);
+      g_free(session_username); g_free(slug); return TRUE;
+    }
+
+    if (g_str_has_prefix(request->path, "/admin/collections/") &&
         g_str_has_suffix(request->path, "/stamps/new")) {
       gsize slug_len = strlen(request->path) - strlen("/admin/collections/") - strlen("/stamps/new");
       gchar *slug = g_strndup(request->path + strlen("/admin/collections/"), slug_len);
@@ -1120,6 +1133,34 @@ dispatch_request_inner(const PhilataConfig *config,
 
   if (g_strcmp0(request->method, "POST") == 0 &&
       g_str_has_prefix(request->path, "/admin/collections/") &&
+      g_str_has_suffix(request->path, "/revoke")) {
+    const gchar *rest = request->path + strlen("/admin/collections/");
+    const gchar *marker = strstr(rest, "/shares/");
+    if (marker == NULL) {
+      set_html_response(response, 404, philata_render_error_page(404, "未找到", "页面不存在"));
+      return TRUE;
+    }
+    gchar *slug = g_strndup(rest, (gsize)(marker - rest));
+    const gchar *token_start = marker + strlen("/shares/");
+    gsize token_len = strlen(token_start) - strlen("/revoke");
+    gchar *token = g_strndup(token_start, token_len);
+    if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
+      g_free(slug); g_free(token);
+      set_redirect_response(response, 303, "/admin/login");
+      return TRUE;
+    }
+    if (!request_csrf_token_matches_session(request, csrf_token)) {
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      g_free(session_username); g_free(csrf_token); g_free(slug); g_free(token);
+      return TRUE;
+    }
+    philata_handler_admin_share_revoke_post(config, request, response, slug, token, csrf_token);
+    g_free(session_username); g_free(csrf_token); g_free(slug); g_free(token);
+    return TRUE;
+  }
+
+  if (g_strcmp0(request->method, "POST") == 0 &&
+      g_str_has_prefix(request->path, "/admin/collections/") &&
       g_str_has_suffix(request->path, "/shares")) {
     const gchar *slug_start = request->path + strlen("/admin/collections/");
     gsize slug_length = strlen(request->path) - strlen("/admin/collections/") - strlen("/shares");
@@ -1128,6 +1169,7 @@ dispatch_request_inner(const PhilataConfig *config,
     gchar *share_password = NULL;
     gchar *share_token = NULL;
     gchar *share_path = NULL;
+    gchar *expires_at = NULL;
 
     if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
       g_free(slug);
@@ -1144,6 +1186,20 @@ dispatch_request_inner(const PhilataConfig *config,
     }
 
     share_password = request_form_value(request, "password");
+    {
+      gchar *days_text = request_form_value(request, "valid_days");
+      if (days_text != NULL && days_text[0] != '\0') {
+        guint64 days = 0;
+        if (philata_input_parse_uint64(days_text, &days, NULL) && days > 0) {
+          GDateTime *now = g_date_time_new_now_utc();
+          GDateTime *exp = g_date_time_add_days(now, (gint) days);
+          expires_at = g_date_time_format(exp, "%Y-%m-%d %H:%M:%S");
+          g_date_time_unref(now);
+          g_date_time_unref(exp);
+        }
+      }
+      g_free(days_text);
+    }
     if (config != NULL &&
         philata_collection_get_by_slug(config, slug, &collection, &error) &&
         collection != NULL &&
@@ -1151,7 +1207,7 @@ dispatch_request_inner(const PhilataConfig *config,
         philata_share_create_collection_link(config,
                                                 collection->id,
                                                 share_password,
-                                                NULL,
+                                                expires_at,
                                                 &share_token,
                                                 &error) &&
         share_token != NULL) {
@@ -1173,6 +1229,7 @@ dispatch_request_inner(const PhilataConfig *config,
     g_free(slug);
     g_free(share_password);
     g_free(share_token);
+    g_free(expires_at);
     g_free(share_path);
     return TRUE;
   }

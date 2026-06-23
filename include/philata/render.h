@@ -60,6 +60,9 @@ gchar *philata_render_admin_share_form(const PhilataCollection *collection,
                                            const gchar *csrf_token);
 gchar *philata_render_admin_share_created(const PhilataCollection *collection,
                                               const gchar *share_path);
+gchar *philata_render_admin_share_list(const gchar *collection_slug,
+                                       const GPtrArray *links,
+                                       const gchar *csrf_token);
 gchar *philata_render_admin_stamp_form(const PhilataCollection *collection,
                                            const gchar *error_message,
                                            const gchar *title,

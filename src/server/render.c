@@ -2,6 +2,7 @@
 #include "philata/i18n.h"
 #include "philata/render.h"
 #include "philata/template.h"
+#include "philata/share.h"
 
 typedef struct {
   PhilataTemplateEngine *engine;
@@ -892,6 +893,42 @@ philata_render_admin_share_created(const PhilataCollection *collection,
                                        NULL,
                                        PHILATA_TEMPLATE_ESCAPE_HTML,
                                        "<!DOCTYPE html><html><body><p>share created</p></body></html>");
+}
+
+/* 管理界面分享链接列表页：列出某收藏的分享链接 + 撤销按钮 + 创建入口。 */
+gchar *
+philata_render_admin_share_list(const gchar *collection_slug,
+                                const GPtrArray *links,
+                                const gchar *csrf_token)
+{
+  PhilataTemplateValue *context = build_base_context("分享链接", "分享链接", "管理此收藏的分享链接。");
+  PhilataTemplateValue *page = philata_template_value_new_object();
+  PhilataTemplateValue *list = philata_template_value_new_list();
+
+  philata_template_value_object_set_take(page, "slug",
+                                         philata_template_value_new_string(collection_slug != NULL ? collection_slug : ""));
+  philata_template_value_object_set_take(page, "csrf_token",
+                                         philata_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  philata_template_value_object_set_take(context, "page", page);
+
+  if (links != NULL) {
+    for (guint i = 0; i < links->len; i++) {
+      PhilataShareLink *link = g_ptr_array_index(links, i);
+      PhilataTemplateValue *item = philata_template_value_new_object();
+      philata_template_value_object_set_take(item, "share_token",
+                                             philata_template_value_new_string(link->share_token != NULL ? link->share_token : ""));
+      philata_template_value_object_set_take(item, "expires_at",
+                                             philata_template_value_new_string(link->expires_at != NULL ? link->expires_at : ""));
+      philata_template_value_list_append_take(list, item);
+    }
+  }
+  philata_template_value_object_set_take(context, "links", list);
+
+  return render_template_with_fallback("admin/share_list.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATA_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>分享链接</h1></body></html>");
 }
 
 gchar *
