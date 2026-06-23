@@ -86,8 +86,10 @@ void philata_handler_admin_collection_edit(const PhilataConfig *config, const Ph
 {
   PhilataCollection *col = NULL; GError *error = NULL;
   if (config && philata_collection_get_by_slug(config,slug,&col,&error) && col) {
-    set_html_response(r, 200, philata_render_admin_collection_edit_form(col,NULL,
+    GPtrArray *stamps = philata_stamp_list_for_collection(config, col->id, NULL);
+    set_html_response(r, 200, philata_render_admin_collection_edit_form(col, stamps, NULL,
       request_cookie_value(req, "philata_session")));
+    if (stamps != NULL) g_ptr_array_unref(stamps);
     philata_collection_free(col);
   } else {
     g_clear_error(&error);
@@ -280,7 +282,7 @@ void philata_handler_admin_update_post(const PhilataConfig *c, const PhilataHttp
     if(!col&&c){g_clear_error(&E);set_html_response(r,404,philata_render_error_page(404, "未找到", "页面不存在"));}
     else{if(col){g_free(col->slug);col->slug=g_strdup(ns?ns:"");g_free(col->title);col->title=g_strdup(ti?ti:"");g_free(col->description);col->description=g_strdup(de?de:"");col->is_public=request_checkbox_enabled(q,"is_public");}
     set_html_response(r,(E&&g_error_matches(E,PHILATA_COLLECTION_ERROR,PHILATA_COLLECTION_ERROR_ALREADY_EXISTS))?409:400,
-      philata_render_admin_collection_edit_form(col,m,csrf));g_clear_error(&E);}}
+      philata_render_admin_collection_edit_form(col,NULL,m,csrf));g_clear_error(&E);}}
   philata_collection_free(col);g_free(ns);g_free(ti);g_free(de);}
 
 void philata_handler_admin_delete_post(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r, const gchar *slug)
@@ -449,4 +451,88 @@ void philata_handler_admin_settings_post(const PhilataConfig *c, const PhilataHt
                                                           request_cookie_value(q, "philata_session")));
   g_free(title);
   g_free(icon);
+}
+
+/* 邮票编辑页 GET：标题/描述 + 当前标签(可移除) + EXIF/删除入口。 */
+void philata_handler_admin_stamp_edit_get(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r, gint64 stamp_id)
+{
+  PhilataStamp *stamp = NULL;
+  GPtrArray *tags = NULL;
+  if (c != NULL && philata_stamp_get_by_id(c, stamp_id, &stamp, NULL) && stamp != NULL) {
+    tags = philata_tag_list_for_stamp(c, stamp_id, NULL);
+    set_html_response(r, 200, philata_render_admin_stamp_edit_form(stamp, tags,
+      request_cookie_value(q, "philata_session")));
+    if (tags != NULL) g_ptr_array_unref(tags);
+    philata_stamp_free(stamp);
+  } else {
+    set_html_response(r, 404, philata_render_error_page(404, "未找到", "页面不存在"));
+  }
+}
+
+/* 邮票更新 POST：保存标题/描述，重定向回编辑页。CSRF 由路由层校验。 */
+void philata_handler_admin_stamp_update_post(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r, gint64 stamp_id, const gchar *csrf)
+{
+  gchar *title = request_form_value(q, "title");
+  gchar *description = request_form_value(q, "description");
+  GError *e = NULL;
+  (void) csrf;
+  if (title != NULL && philata_stamp_update(c, stamp_id, title, description != NULL ? description : "", &e)) {
+    gchar *loc = g_strdup_printf("/admin/stamps/%" G_GINT64_FORMAT "/edit", stamp_id);
+    set_redirect_response(r, 303, loc);
+    g_free(loc);
+  } else {
+    g_clear_error(&e);
+    set_html_response(r, 400, philata_render_error_page(400, "无效输入", "标题不能为空"));
+  }
+  g_free(title);
+  g_free(description);
+}
+
+/* 邮票删除 POST：删除后重定向回所属收藏的编辑页。CSRF 由路由层校验。 */
+void philata_handler_admin_stamp_delete_post(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r, gint64 stamp_id, const gchar *csrf)
+{
+  PhilataStamp *stamp = NULL;
+  PhilataCollection *col = NULL;
+  gchar *loc = NULL;
+  (void) q;
+  (void) csrf;
+  if (c != NULL && philata_stamp_get_by_id(c, stamp_id, &stamp, NULL) && stamp != NULL) {
+    if (philata_collection_get_by_id(c, stamp->collection_id, &col, NULL) && col != NULL) {
+      loc = g_strdup_printf("/admin/collections/%s/edit", col->slug != NULL ? col->slug : "");
+      philata_collection_free(col);
+    }
+    philata_stamp_free(stamp);
+  }
+  philata_stamp_delete(c, stamp_id, NULL);
+  set_redirect_response(r, 303, loc != NULL ? loc : "/admin");
+  g_free(loc);
+}
+
+/* 邮票 EXIF 编辑页 GET（此前仅 POST，缺 GET 入口）。 */
+void philata_handler_admin_stamp_exif_get(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r, gint64 stamp_id)
+{
+  PhilataStamp *stamp = NULL;
+  if (c != NULL && philata_stamp_get_by_id(c, stamp_id, &stamp, NULL) && stamp != NULL) {
+    set_html_response(r, 200, philata_render_admin_stamp_exif_form(stamp,
+      request_cookie_value(q, "philata_session")));
+    philata_stamp_free(stamp);
+  } else {
+    set_html_response(r, 404, philata_render_error_page(404, "未找到", "页面不存在"));
+  }
+}
+
+/* 移除邮票标签 POST：表单含 category/value。CSRF 由路由层校验。 */
+void philata_handler_admin_tag_remove_post(const PhilataConfig *c, const PhilataHttpRequest *q, PhilataHttpResponse *r, gint64 stamp_id, const gchar *csrf)
+{
+  gchar *category = request_form_value(q, "category");
+  gchar *value = request_form_value(q, "value");
+  gchar *loc = g_strdup_printf("/admin/stamps/%" G_GINT64_FORMAT "/edit", stamp_id);
+  (void) csrf;
+  if (category != NULL && value != NULL) {
+    philata_tag_detach_from_stamp(c, stamp_id, category, value, NULL);
+  }
+  set_redirect_response(r, 303, loc);
+  g_free(category);
+  g_free(value);
+  g_free(loc);
 }

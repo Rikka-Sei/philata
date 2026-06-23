@@ -737,6 +737,7 @@ philata_render_admin_collection_form(const gchar *error_message,
 
 gchar *
 philata_render_admin_collection_edit_form(const PhilataCollection *collection,
+                                              const GPtrArray *stamps,
                                               const gchar *error_message,
                                               const gchar *csrf_token)
 {
@@ -771,8 +772,13 @@ philata_render_admin_collection_edit_form(const PhilataCollection *collection,
                                              philata_template_value_new_string(collection != NULL ? collection->description : ""));
   philata_template_value_object_set_take(form, "is_public",
                                              philata_template_value_new_bool(collection != NULL && collection->is_public));
+  philata_template_value_object_set_take(page, "slug",
+                                             philata_template_value_new_string(collection != NULL && collection->slug != NULL ? collection->slug : ""));
+  philata_template_value_object_set_take(page, "is_edit",
+                                             philata_template_value_new_bool(TRUE));
   philata_template_value_object_set_take(page, "form", form);
   philata_template_value_object_set_take(context, "page", page);
+  philata_template_value_object_set_take(context, "stamps", build_stamp_list_value(stamps));
   g_free(form_action);
 
   return render_template_with_fallback("admin/collection_form.html.tpl",
@@ -971,6 +977,41 @@ philata_render_admin_stamp_exif_form(const PhilataStamp *stamp,
                                        NULL,
                                        PHILATA_TEMPLATE_ESCAPE_HTML,
                                        "<!DOCTYPE html><html><body><form method=\"post\"></form></body></html>");
+}
+
+/* 管理界面邮票编辑页：标题/描述编辑 + 当前标签(可移除) + 加标签/EXIF/删除入口。 */
+gchar *
+philata_render_admin_stamp_edit_form(const PhilataStamp *stamp,
+                                     const GPtrArray *tags,
+                                     const gchar *csrf_token)
+{
+  PhilataTemplateValue *context = build_base_context("编辑邮票", "编辑邮票", "修改邮票标题、描述、标签与 EXIF。");
+  PhilataTemplateValue *page = philata_template_value_new_object();
+  PhilataTemplateValue *tag_list = philata_template_value_new_list();
+
+  philata_template_value_object_set_take(page, "csrf_token",
+                                         philata_template_value_new_string(csrf_token != NULL ? csrf_token : ""));
+  philata_template_value_object_set_take(context, "page", page);
+  philata_template_value_object_set_take(context, "stamp", build_stamp_value(stamp));
+
+  if (tags != NULL) {
+    for (guint i = 0; i < tags->len; i++) {
+      PhilataTag *tag = g_ptr_array_index(tags, i);
+      PhilataTemplateValue *item = philata_template_value_new_object();
+      philata_template_value_object_set_take(item, "category",
+                                             philata_template_value_new_string(tag->category != NULL ? tag->category : ""));
+      philata_template_value_object_set_take(item, "value",
+                                             philata_template_value_new_string(tag->value != NULL ? tag->value : ""));
+      philata_template_value_list_append_take(tag_list, item);
+    }
+  }
+  philata_template_value_object_set_take(context, "tags", tag_list);
+
+  return render_template_with_fallback("admin/stamp_edit.html.tpl",
+                                       context,
+                                       NULL,
+                                       PHILATA_TEMPLATE_ESCAPE_HTML,
+                                       "<!DOCTYPE html><html><body><h1>编辑邮票</h1></body></html>");
 }
 
 gchar *

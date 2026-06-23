@@ -49,6 +49,7 @@ gchar *philata_render_admin_collection_form(const gchar *error_message,
                                                 gboolean is_public,
                                                 const gchar *csrf_token);
 gchar *philata_render_admin_collection_edit_form(const PhilataCollection *collection,
+                                                     const GPtrArray *stamps,
                                                      const gchar *error_message,
                                                      const gchar *csrf_token);
 gchar *philata_render_admin_collection_history(const PhilataCollection *collection,
@@ -67,6 +68,9 @@ gchar *philata_render_admin_stamp_form(const PhilataCollection *collection,
                                            const gchar *csrf_token);
 gchar *philata_render_admin_stamp_exif_form(const PhilataStamp *stamp,
                                                 const gchar *csrf_token);
+gchar *philata_render_admin_stamp_edit_form(const PhilataStamp *stamp,
+                                            const GPtrArray *tags,
+                                            const gchar *csrf_token);
 gchar *philata_render_admin_tag_form(const PhilataStamp *stamp,
                                          const gchar *error_message,
                                          const gchar *category,

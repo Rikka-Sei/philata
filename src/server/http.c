@@ -44,6 +44,11 @@ void philata_handler_admin_backup_get(const PhilataConfig *, const PhilataHttpRe
 void philata_handler_admin_backup_post(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
 void philata_handler_admin_settings_get(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *);
 void philata_handler_admin_settings_post(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, const gchar *);
+void philata_handler_admin_stamp_edit_get(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, gint64);
+void philata_handler_admin_stamp_update_post(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, gint64, const gchar *);
+void philata_handler_admin_stamp_delete_post(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, gint64, const gchar *);
+void philata_handler_admin_stamp_exif_get(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, gint64);
+void philata_handler_admin_tag_remove_post(const PhilataConfig *, const PhilataHttpRequest *, PhilataHttpResponse *, gint64, const gchar *);
 static gsize
 http_limit_default(gsize configured, gsize fallback)
 {
@@ -936,6 +941,38 @@ dispatch_request_inner(const PhilataConfig *config,
       g_free(session_username); g_free(id_text); return TRUE;
     }
 
+    if (g_str_has_prefix(request->path, "/admin/stamps/") &&
+        g_str_has_suffix(request->path, "/edit")) {
+      guint64 sid = 0;
+      gchar *id_text = g_strndup(request->path + strlen("/admin/stamps/"),
+                                 strlen(request->path) - strlen("/admin/stamps/") - strlen("/edit"));
+      if (!request_session_username(config, request, &session_username)) {
+        g_free(id_text); set_redirect_response(response, 303, "/admin/login"); return TRUE;
+      }
+      if (philata_input_parse_uint64(id_text, &sid, NULL)) {
+        philata_handler_admin_stamp_edit_get(config, request, response, (gint64) sid);
+      } else {
+        set_html_response(response, 404, philata_render_error_page(404, "未找到", "页面不存在"));
+      }
+      g_free(session_username); g_free(id_text); return TRUE;
+    }
+
+    if (g_str_has_prefix(request->path, "/admin/stamps/") &&
+        g_str_has_suffix(request->path, "/exif")) {
+      guint64 sid = 0;
+      gchar *id_text = g_strndup(request->path + strlen("/admin/stamps/"),
+                                 strlen(request->path) - strlen("/admin/stamps/") - strlen("/exif"));
+      if (!request_session_username(config, request, &session_username)) {
+        g_free(id_text); set_redirect_response(response, 303, "/admin/login"); return TRUE;
+      }
+      if (philata_input_parse_uint64(id_text, &sid, NULL)) {
+        philata_handler_admin_stamp_exif_get(config, request, response, (gint64) sid);
+      } else {
+        set_html_response(response, 404, philata_render_error_page(404, "未找到", "页面不存在"));
+      }
+      g_free(session_username); g_free(id_text); return TRUE;
+    }
+
     if (g_strcmp0(request->path, "/admin/backup") == 0) {
       if (!request_session_username(config, request, &session_username)) {
         set_redirect_response(response, 303, "/admin/login");
@@ -1206,6 +1243,7 @@ dispatch_request_inner(const PhilataConfig *config,
                             ? 409
                             : 400,
                           philata_render_admin_collection_edit_form(collection,
+                                                                        NULL,
                                                                         message,
                                                                         csrf_token));
         g_clear_error(&error);
@@ -1551,6 +1589,68 @@ dispatch_request_inner(const PhilataConfig *config,
     g_free(category);
     g_free(value);
     return TRUE;
+  }
+  if (g_strcmp0(request->method, "POST") == 0 &&
+      g_str_has_prefix(request->path, "/admin/stamps/") &&
+      g_str_has_suffix(request->path, "/update")) {
+    guint64 sid = 0;
+    gchar *id_text = g_strndup(request->path + strlen("/admin/stamps/"),
+                               strlen(request->path) - strlen("/admin/stamps/") - strlen("/update"));
+    if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
+      g_free(id_text); set_redirect_response(response, 303, "/admin/login"); return TRUE;
+    }
+    if (!request_csrf_token_matches_session(request, csrf_token)) {
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      g_free(session_username); g_free(csrf_token); g_free(id_text); return TRUE;
+    }
+    if (philata_input_parse_uint64(id_text, &sid, NULL)) {
+      philata_handler_admin_stamp_update_post(config, request, response, (gint64) sid, csrf_token);
+    } else {
+      set_html_response(response, 404, philata_render_error_page(404, "未找到", "页面不存在"));
+    }
+    g_free(session_username); g_free(csrf_token); g_free(id_text); return TRUE;
+  }
+
+  if (g_strcmp0(request->method, "POST") == 0 &&
+      g_str_has_prefix(request->path, "/admin/stamps/") &&
+      g_str_has_suffix(request->path, "/delete")) {
+    guint64 sid = 0;
+    gchar *id_text = g_strndup(request->path + strlen("/admin/stamps/"),
+                               strlen(request->path) - strlen("/admin/stamps/") - strlen("/delete"));
+    if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
+      g_free(id_text); set_redirect_response(response, 303, "/admin/login"); return TRUE;
+    }
+    if (!request_csrf_token_matches_session(request, csrf_token)) {
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      g_free(session_username); g_free(csrf_token); g_free(id_text); return TRUE;
+    }
+    if (philata_input_parse_uint64(id_text, &sid, NULL)) {
+      philata_handler_admin_stamp_delete_post(config, request, response, (gint64) sid, csrf_token);
+    } else {
+      set_html_response(response, 404, philata_render_error_page(404, "未找到", "页面不存在"));
+    }
+    g_free(session_username); g_free(csrf_token); g_free(id_text); return TRUE;
+  }
+
+  if (g_strcmp0(request->method, "POST") == 0 &&
+      g_str_has_prefix(request->path, "/admin/stamps/") &&
+      g_str_has_suffix(request->path, "/tags/remove")) {
+    guint64 sid = 0;
+    gchar *id_text = g_strndup(request->path + strlen("/admin/stamps/"),
+                               strlen(request->path) - strlen("/admin/stamps/") - strlen("/tags/remove"));
+    if (!request_authenticated_admin(config, request, &session_username, &csrf_token)) {
+      g_free(id_text); set_redirect_response(response, 303, "/admin/login"); return TRUE;
+    }
+    if (!request_csrf_token_matches_session(request, csrf_token)) {
+      set_html_response(response, 403, philata_render_error_page(403, "禁止访问", "CSRF 验证失败"));
+      g_free(session_username); g_free(csrf_token); g_free(id_text); return TRUE;
+    }
+    if (philata_input_parse_uint64(id_text, &sid, NULL)) {
+      philata_handler_admin_tag_remove_post(config, request, response, (gint64) sid, csrf_token);
+    } else {
+      set_html_response(response, 404, philata_render_error_page(404, "未找到", "页面不存在"));
+    }
+    g_free(session_username); g_free(csrf_token); g_free(id_text); return TRUE;
   }
 
   if (g_strcmp0(request->method, "POST") == 0 &&

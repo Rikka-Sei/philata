@@ -20,6 +20,7 @@ BUILTIN_TEMPLATE_FILES = \
 	$(top_srcdir)/templates/builtin/admin/share_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/stamp_exif_form.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/stamp_form.html.tpl \
+	$(top_srcdir)/templates/builtin/admin/stamp_edit.html.tpl \
 	$(top_srcdir)/templates/builtin/admin/tag_form.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/footer.html.tpl \
 	$(top_srcdir)/templates/builtin/partials/header.html.tpl \

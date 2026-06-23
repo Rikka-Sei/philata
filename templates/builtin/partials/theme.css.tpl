@@ -81,6 +81,7 @@ button:hover,.btn:hover{background:var(--accent);color:#fff}
 .notice{border-left:3px solid var(--accent);background:var(--accent-soft);padding:.8rem 1rem;margin:1.2rem 0}
 .notice.error{border-color:var(--danger);background:#f7ecec}
 .empty{color:var(--muted);font-style:italic;margin:1.4rem 0}
+.inline-form{display:inline}
 .site-footer{border-top:1px solid var(--rule);margin-top:4.5rem}
 .footer-inner{max-width:var(--wide);margin:0 auto;padding:1.4rem 1.5rem;display:flex;justify-content:flex-end;align-items:center;font-family:var(--mono);font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .site-footer a{color:var(--muted);text-decoration:none}
