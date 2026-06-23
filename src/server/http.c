@@ -1214,7 +1214,7 @@ dispatch_request_inner(const PhilataConfig *config,
       share_path = g_strdup_printf("/share/%s", share_token);
       set_html_response(response, 200, philata_render_admin_share_created(collection, share_path));
     } else {
-      const gchar *message = error != NULL ? error->message : "invalid share request";
+      const gchar *message = error != NULL ? error->message : "分享请求无效，请填写访问密码后重试";
       if (collection != NULL) {
         set_html_response(response, 400, philata_render_admin_share_form(collection, message, csrf_token));
       } else {
