@@ -91,6 +91,72 @@ test_attach_tag_and_list_tags_for_stamp(void)
 }
 
 static void
+test_detach_tag_from_stamp(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-tag-detach.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilataConfig config;
+  gint64 collection_id = 0;
+  gint64 stamp_id = 0;
+  GPtrArray *tags = NULL;
+  PhilataTag *remaining = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philata_collection_create(&config,
+                                              "china-1897",
+                                              "China 1897",
+                                              "Public collection",
+                                              TRUE,
+                                              &collection_id,
+                                              &error));
+  g_assert_no_error(error);
+  g_assert_true(philata_stamp_create(&config,
+                                         collection_id,
+                                         "Red Revenue",
+                                         "",
+                                         "",
+                                         &stamp_id,
+                                         &error));
+  g_assert_no_error(error);
+
+  /* 先挂上两个标签 */
+  g_assert_true(philata_tag_attach_to_stamp(&config, stamp_id, "region", "china", NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philata_tag_attach_to_stamp(&config, stamp_id, "era", "qing", NULL, &error));
+  g_assert_no_error(error);
+
+  /* 解除其中一个标签的关联，应只剩另一个 */
+  g_assert_true(philata_tag_detach_from_stamp(&config, stamp_id, "region", "china", &error));
+  g_assert_no_error(error);
+
+  tags = philata_tag_list_for_stamp(&config, stamp_id, &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(tags);
+  g_assert_cmpuint(tags->len, ==, 1);
+  remaining = g_ptr_array_index(tags, 0);
+  g_assert_cmpstr(remaining->category, ==, "era");
+  g_assert_cmpstr(remaining->value, ==, "qing");
+  g_ptr_array_unref(tags);
+
+  /* 重复解除同一标签应幂等成功 */
+  g_assert_true(philata_tag_detach_from_stamp(&config, stamp_id, "region", "china", &error));
+  g_assert_no_error(error);
+
+  /* 解除一个从未存在过的标签也应幂等成功 */
+  g_assert_true(philata_tag_detach_from_stamp(&config, stamp_id, "topic", "missing", &error));
+  g_assert_no_error(error);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
 test_find_tag_and_list_public_stamps_by_tag(void)
 {
   gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-tag-browse.db", NULL);
@@ -216,6 +282,8 @@ main(int argc, char **argv)
 
   g_test_add_func("/tag/attach-and-list-for-stamp",
                   test_attach_tag_and_list_tags_for_stamp);
+  g_test_add_func("/tag/detach-from-stamp",
+                  test_detach_tag_from_stamp);
   g_test_add_func("/tag/find-and-list-public-stamps-by-tag",
                   test_find_tag_and_list_public_stamps_by_tag);
   g_test_add_func("/tag/rejects-invalid-input-and-missing-stamp",

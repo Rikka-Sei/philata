@@ -214,6 +214,75 @@ test_unexpired_collection_share_link_is_resolvable(void)
   g_free(migration_dir);
 }
 
+static void
+test_list_and_revoke_collection_share_link(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-share-revoke.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilataConfig config;
+  gint64 collection_id = 0;
+  gchar *share_token = NULL;
+  GPtrArray *links = NULL;
+  PhilataShareLink *link = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philata_collection_create(&config,
+                                              "revocable-album",
+                                              "Revocable Album",
+                                              "Shared then revoked",
+                                              FALSE,
+                                              &collection_id,
+                                              &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philata_share_create_collection_link(&config,
+                                                         collection_id,
+                                                         "share-password-123",
+                                                         NULL,
+                                                         &share_token,
+                                                         &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(share_token);
+
+  /* 创建后应能在列表中找到该分享链接。 */
+  g_assert_true(philata_share_list_for_collection(&config, collection_id, &links, &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(links);
+  g_assert_cmpuint(links->len, ==, 1);
+  link = g_ptr_array_index(links, 0);
+  g_assert_cmpstr(link->share_token, ==, share_token);
+  g_assert_null(link->expires_at);
+  g_assert_true(link->has_password);
+  g_ptr_array_unref(links);
+  links = NULL;
+
+  /* 撤销后应从列表中消失。 */
+  g_assert_true(philata_share_revoke(&config, share_token, &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philata_share_list_for_collection(&config, collection_id, &links, &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(links);
+  g_assert_cmpuint(links->len, ==, 0);
+  g_ptr_array_unref(links);
+
+  /* 撤销后令牌不再可解析到集合。 */
+  gint64 resolved_collection_id = -1;
+  g_assert_true(philata_share_lookup_collection_id(&config, share_token, &resolved_collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_cmpint(resolved_collection_id, ==, 0);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(share_token);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -226,6 +295,8 @@ main(int argc, char **argv)
                   test_expired_collection_share_link_is_rejected);
   g_test_add_func("/share/unexpired-collection-link-resolvable",
                   test_unexpired_collection_share_link_is_resolvable);
+  g_test_add_func("/share/list-and-revoke-collection-link",
+                  test_list_and_revoke_collection_share_link);
 
   return g_test_run();
 }

@@ -211,3 +211,59 @@ philata_share_authenticate_collection_link(const PhilataConfig *config,
   philata_share_repo_row_clear(&row);
   return TRUE;
 }
+
+void
+philata_share_link_free(PhilataShareLink *link)
+{
+  if (link == NULL) {
+    return;
+  }
+
+  g_free(link->share_token);
+  g_free(link->expires_at);
+  g_free(link);
+}
+
+gboolean
+philata_share_list_for_collection(const PhilataConfig *config,
+                                      gint64 collection_id,
+                                      GPtrArray **links,
+                                      GError **error)
+{
+  PhilataOrm *orm = NULL;
+  gboolean ok = FALSE;
+
+  g_return_val_if_fail(links != NULL, FALSE);
+  *links = NULL;
+
+  orm = philata_orm_open(config, error);
+  if (orm == NULL) {
+    return FALSE;
+  }
+
+  ok = philata_share_repo_list_for_collection(orm, collection_id, links, error);
+  philata_orm_close(orm);
+  return ok;
+}
+
+gboolean
+philata_share_revoke(const PhilataConfig *config,
+                         const gchar *share_token,
+                         GError **error)
+{
+  PhilataOrm *orm = NULL;
+  gboolean ok = FALSE;
+
+  if (!validate_token_format(share_token, error)) {
+    return FALSE;
+  }
+
+  orm = philata_orm_open(config, error);
+  if (orm == NULL) {
+    return FALSE;
+  }
+
+  ok = philata_share_repo_revoke(orm, share_token, error);
+  philata_orm_close(orm);
+  return ok;
+}

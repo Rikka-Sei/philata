@@ -4,6 +4,7 @@
 #include "philata/collection.h"
 #include "philata/migrate.h"
 #include "philata/stamp.h"
+#include "philata/tag.h"
 
 static void
 init_sqlite_config(PhilataConfig *config,
@@ -309,6 +310,114 @@ test_set_and_get_stamp_exif(void)
   g_free(migration_dir);
 }
 
+static void
+test_update_stamp_changes_title_and_description(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-stamp-update.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilataConfig config;
+  gint64 collection_id = 0;
+  gint64 stamp_id = 0;
+  PhilataStamp *stamp = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philata_collection_create(&config, "china-1897", "China 1897",
+                                              "", TRUE, &collection_id, &error));
+  g_assert_no_error(error);
+  g_assert_true(philata_stamp_create(&config, collection_id, "Old Title",
+                                         "Old desc", "images/2024/old.jpg",
+                                         &stamp_id, &error));
+  g_assert_no_error(error);
+
+  /* 更新标题与描述：成功后 get 应读到新值，image_path 不应被改动。 */
+  g_assert_true(philata_stamp_update(&config, stamp_id, "New Title", "New desc", &error));
+  g_assert_no_error(error);
+
+  g_assert_true(philata_stamp_get_by_id(&config, stamp_id, &stamp, &error));
+  g_assert_no_error(error);
+  g_assert_nonnull(stamp);
+  g_assert_cmpstr(stamp->title, ==, "New Title");
+  g_assert_cmpstr(stamp->description, ==, "New desc");
+  g_assert_cmpstr(stamp->image_path, ==, "images/2024/old.jpg");
+  philata_stamp_free(stamp);
+
+  /* 空白标题应被拒绝并报 INVALID_TITLE。 */
+  g_assert_false(philata_stamp_update(&config, stamp_id, "   ", "x", &error));
+  g_assert_error(error, PHILATA_STAMP_ERROR, PHILATA_STAMP_ERROR_INVALID_TITLE);
+  g_clear_error(&error);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
+static void
+test_delete_stamp_removes_record_and_tag_links(void)
+{
+  gchar *db_path = g_build_filename(g_get_tmp_dir(), "philata-stamp-delete.db", NULL);
+  gchar *migration_dir = project_migrations_dir();
+  PhilataConfig config;
+  gint64 collection_id = 0;
+  gint64 stamp_id = 0;
+  gint64 tag_id = 0;
+  GPtrArray *stamps = NULL;
+  GPtrArray *tags = NULL;
+  GError *error = NULL;
+
+  g_remove(db_path);
+  init_sqlite_config(&config, db_path, migration_dir);
+  g_assert_true(philata_migrate_apply_pending(&config, NULL, &error));
+  g_assert_no_error(error);
+  g_assert_true(philata_collection_create(&config, "china-1897", "China 1897",
+                                              "", TRUE, &collection_id, &error));
+  g_assert_no_error(error);
+  /* image_path 留空，跳过磁盘文件删除，专注校验数据库级联。 */
+  g_assert_true(philata_stamp_create(&config, collection_id, "Doomed Stamp",
+                                         "", "", &stamp_id, &error));
+  g_assert_no_error(error);
+  g_assert_true(philata_tag_attach_to_stamp(&config, stamp_id, "country", "china",
+                                                &tag_id, &error));
+  g_assert_no_error(error);
+
+  /* 删除前：标签关联存在。 */
+  tags = philata_tag_list_for_stamp(&config, stamp_id, &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(tags);
+  g_assert_cmpuint(tags->len, ==, 1);
+  g_ptr_array_unref(tags);
+
+  g_assert_true(philata_stamp_delete(&config, stamp_id, &error));
+  g_assert_no_error(error);
+
+  /* 删除后：列表里不再有该邮票。 */
+  stamps = philata_stamp_list_for_collection(&config, collection_id, &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(stamps);
+  g_assert_cmpuint(stamps->len, ==, 0);
+  g_ptr_array_unref(stamps);
+
+  /* 删除后：标签关联也已清除。 */
+  tags = philata_tag_list_for_stamp(&config, stamp_id, &error);
+  g_assert_no_error(error);
+  g_assert_nonnull(tags);
+  g_assert_cmpuint(tags->len, ==, 0);
+  g_ptr_array_unref(tags);
+
+  /* 再次删除不存在的邮票应幂等成功。 */
+  g_assert_true(philata_stamp_delete(&config, stamp_id, &error));
+  g_assert_no_error(error);
+
+  clear_inline_config(&config);
+  g_assert_cmpint(g_remove(db_path), ==, 0);
+  g_free(db_path);
+  g_free(migration_dir);
+}
+
 int
 main(int argc, char **argv)
 {
@@ -325,6 +434,10 @@ main(int argc, char **argv)
                   test_image_visibility_reflects_collection);
   g_test_add_func("/stamp/set-and-get-exif",
                   test_set_and_get_stamp_exif);
+  g_test_add_func("/stamp/update-changes-title-and-description",
+                  test_update_stamp_changes_title_and_description);
+  g_test_add_func("/stamp/delete-removes-record-and-tag-links",
+                  test_delete_stamp_removes_record_and_tag_links);
 
   return g_test_run();
 }

@@ -21,6 +21,16 @@ gboolean philata_stamp_repo_update_exif(PhilataOrm *orm,
                                             const PhilataExif *exif,
                                             GError **error);
 
+gboolean philata_stamp_repo_update(PhilataOrm *orm,
+                                       gint64 stamp_id,
+                                       const gchar *title,
+                                       const gchar *description,
+                                       GError **error);
+
+gboolean philata_stamp_repo_delete(PhilataOrm *orm,
+                                       gint64 stamp_id,
+                                       GError **error);
+
 GPtrArray *philata_stamp_repo_list_for_collection(PhilataOrm *orm,
                                                        gint64 collection_id,
                                                        GError **error);

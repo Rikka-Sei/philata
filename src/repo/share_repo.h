@@ -4,6 +4,7 @@
 #include <glib.h>
 
 #include "philata/orm.h"
+#include "philata/share.h"
 
 G_BEGIN_DECLS
 
@@ -25,6 +26,15 @@ gboolean philata_share_repo_create(PhilataOrm *orm,
                                        const gchar *share_token,
                                        const gchar *password_hash,
                                        const gchar *expires_at,
+                                       GError **error);
+
+gboolean philata_share_repo_list_for_collection(PhilataOrm *orm,
+                                                    gint64 collection_id,
+                                                    GPtrArray **links,
+                                                    GError **error);
+
+gboolean philata_share_repo_revoke(PhilataOrm *orm,
+                                       const gchar *share_token,
                                        GError **error);
 
 G_END_DECLS

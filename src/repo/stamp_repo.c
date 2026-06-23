@@ -95,6 +95,84 @@ philata_stamp_repo_update_exif(PhilataOrm *orm,
   return error == NULL || *error == NULL;
 }
 
+gboolean
+philata_stamp_repo_update(PhilataOrm *orm,
+                              gint64 stamp_id,
+                              const gchar *title,
+                              const gchar *description,
+                              GError **error)
+{
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  gint changed = 0;
+
+  g_return_val_if_fail(orm != NULL, FALSE);
+  g_return_val_if_fail(title != NULL, FALSE);
+
+  /* 仅更新标题与描述；image_path / EXIF 列不在此处改动。 */
+  stmt = philata_orm_parse_statement(orm,
+                                         "UPDATE stamps SET title = ##title::gchararray, "
+                                         "description = ##description::gchararray "
+                                         "WHERE id = ##stamp_id::gint64",
+                                         &params,
+                                         error);
+  if (stmt == NULL) {
+    return FALSE;
+  }
+
+  if (!philata_orm_bind_string(params, "title", title, error) ||
+      !philata_orm_bind_string(params, "description", description != NULL ? description : "", error) ||
+      !philata_orm_bind_int64(params, "stamp_id", stamp_id, error)) {
+    g_object_unref(params);
+    g_object_unref(stmt);
+    return FALSE;
+  }
+
+  changed = philata_orm_statement_execute_non_select(orm, stmt, params, error);
+  g_object_unref(params);
+  g_object_unref(stmt);
+
+  return philata_orm_non_select_succeeded(changed);
+}
+
+gboolean
+philata_stamp_repo_delete(PhilataOrm *orm,
+                              gint64 stamp_id,
+                              GError **error)
+{
+  /* 先解除标签关联，避免遗留孤立的 stamp_tags 行/外键冲突，再删邮票本身。 */
+  const gchar *sqls[] = {
+    "DELETE FROM stamp_tags WHERE stamp_id = ##stamp_id::gint64",
+    "DELETE FROM stamps WHERE id = ##stamp_id::gint64",
+  };
+
+  g_return_val_if_fail(orm != NULL, FALSE);
+
+  for (guint i = 0; i < G_N_ELEMENTS(sqls); i++) {
+    GdaStatement *stmt = NULL;
+    GdaSet *params = NULL;
+    gint changed = 0;
+
+    stmt = philata_orm_parse_statement(orm, sqls[i], &params, error);
+    if (stmt == NULL) {
+      return FALSE;
+    }
+    if (!philata_orm_bind_int64(params, "stamp_id", stamp_id, error)) {
+      g_object_unref(params);
+      g_object_unref(stmt);
+      return FALSE;
+    }
+    changed = philata_orm_statement_execute_non_select(orm, stmt, params, error);
+    g_object_unref(params);
+    g_object_unref(stmt);
+    if (!philata_orm_non_select_succeeded(changed)) {
+      return FALSE;
+    }
+  }
+
+  return TRUE;
+}
+
 /* EXIF 列允许为 SQL NULL；规整为 C NULL，避免 gda_value_stringify 产出字面 "NULL"。 */
 static gchar *
 dup_string_or_null(GdaDataModel *model, gint column, gint row, GError **error)

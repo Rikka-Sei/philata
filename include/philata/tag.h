@@ -33,6 +33,12 @@ gboolean philata_tag_attach_to_stamp(const PhilataConfig *config,
                                          gint64 *tag_id,
                                          GError **error);
 
+gboolean philata_tag_detach_from_stamp(const PhilataConfig *config,
+                                           gint64 stamp_id,
+                                           const gchar *category,
+                                           const gchar *value,
+                                           GError **error);
+
 GPtrArray *philata_tag_list_for_stamp(const PhilataConfig *config,
                                           gint64 stamp_id,
                                           GError **error);

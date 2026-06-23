@@ -33,6 +33,11 @@ gint philata_tag_repo_attach_to_stamp(PhilataOrm *orm,
                                           gint64 tag_id,
                                           GError **error);
 
+gint philata_tag_repo_detach_from_stamp(PhilataOrm *orm,
+                                            gint64 stamp_id,
+                                            gint64 tag_id,
+                                            GError **error);
+
 GPtrArray *philata_tag_repo_list_for_stamp(PhilataOrm *orm,
                                                gint64 stamp_id,
                                                GError **error);

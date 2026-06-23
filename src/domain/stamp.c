@@ -1,8 +1,10 @@
 #include "philata/stamp.h"
+#include <glib/gstdio.h>
 
 #include "philata/collection.h"
 #include "philata/input.h"
 #include "philata/orm.h"
+#include "philata/storage.h"
 #include "stamp_repo.h"
 
 typedef struct {
@@ -157,6 +159,122 @@ philata_stamp_create(const PhilataConfig *config,
   philata_orm_close(orm);
   normalized_stamp_input_clear(&input);
   return ok;
+}
+
+gboolean
+philata_stamp_update(const PhilataConfig *config,
+                         gint64 stamp_id,
+                         const gchar *title,
+                         const gchar *description,
+                         GError **error)
+{
+  gchar *normalized_title = NULL;
+  gchar *normalized_description = NULL;
+  GError *local_error = NULL;
+  PhilataOrm *orm = NULL;
+  gboolean ok = FALSE;
+
+  /* 标题必填：空白/空字符串归一化失败即视为非法标题。 */
+  if (!philata_input_normalize(title, 255, &normalized_title, &local_error)) {
+    g_set_error(error,
+                PHILATA_STAMP_ERROR,
+                PHILATA_STAMP_ERROR_INVALID_TITLE,
+                "%s",
+                local_error != NULL ? local_error->message : "invalid title");
+    g_clear_error(&local_error);
+    return FALSE;
+  }
+
+  /* 描述可选，沿用 create 的归一化（去空白、长度上限）。 */
+  if (!normalize_optional_text(description,
+                               4096,
+                               &normalized_description,
+                               PHILATA_STAMP_ERROR_INVALID_DESCRIPTION,
+                               error)) {
+    g_free(normalized_title);
+    return FALSE;
+  }
+
+  orm = philata_orm_open(config, error);
+  if (orm == NULL) {
+    g_free(normalized_title);
+    g_free(normalized_description);
+    return FALSE;
+  }
+
+  ok = philata_stamp_repo_update(orm, stamp_id,
+                                     normalized_title, normalized_description, error);
+
+  philata_orm_close(orm);
+  g_free(normalized_title);
+  g_free(normalized_description);
+  return ok;
+}
+
+gboolean
+philata_stamp_delete(const PhilataConfig *config,
+                         gint64 stamp_id,
+                         GError **error)
+{
+  PhilataOrm *orm = NULL;
+  PhilataStamp *stamp = NULL;
+  gchar *image_path = NULL;
+  gboolean ok = FALSE;
+
+  orm = philata_orm_open(config, error);
+  if (orm == NULL) {
+    return FALSE;
+  }
+
+  /* 先取出图片路径（提交后再删磁盘文件）。不存在则视为幂等成功。 */
+  if (!philata_stamp_repo_get_by_id(orm, stamp_id, FALSE, &stamp, error)) {
+    philata_orm_close(orm);
+    return FALSE;
+  }
+  if (stamp == NULL) {
+    philata_orm_close(orm);
+    return TRUE;
+  }
+  if (stamp->image_path != NULL && stamp->image_path[0] != '\0') {
+    image_path = g_strdup(stamp->image_path);
+  }
+  philata_stamp_free(stamp);
+
+  /* 事务内先解除标签关联，再删除邮票本身。 */
+  if (!philata_orm_begin(orm, error)) {
+    philata_orm_close(orm);
+    g_free(image_path);
+    return FALSE;
+  }
+
+  ok = philata_stamp_repo_delete(orm, stamp_id, error);
+
+  if (ok) {
+    ok = philata_orm_commit(orm, error);
+  } else {
+    philata_orm_rollback(orm);
+  }
+
+  philata_orm_close(orm);
+
+  if (!ok) {
+    g_free(image_path);
+    return FALSE;
+  }
+
+  /* 尽力删除图片文件：失败不回滚 DB，仅记录告警。image_path 为空则跳过。 */
+  if (image_path != NULL) {
+    gchar *absolute_path = philata_storage_absolute_path(config, image_path);
+    if (absolute_path != NULL) {
+      if (g_remove(absolute_path) != 0) {
+        g_warning("无法删除邮票图片文件: %s", absolute_path);
+      }
+      g_free(absolute_path);
+    }
+  }
+  g_free(image_path);
+
+  return TRUE;
 }
 
 gboolean

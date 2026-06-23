@@ -170,6 +170,44 @@ philata_tag_attach_to_stamp(const PhilataConfig *config,
   return ok;
 }
 
+gboolean
+philata_tag_detach_from_stamp(const PhilataConfig *config,
+                                  gint64 stamp_id,
+                                  const gchar *category,
+                                  const gchar *value,
+                                  GError **error)
+{
+  NormalizedTagInput normalized;
+  PhilataOrm *orm = NULL;
+  gint64 resolved_tag_id = 0;
+  gboolean tag_found = FALSE;
+  gboolean ok = FALSE;
+
+  if (!normalize_tag_input(category, value, &normalized, error)) return FALSE;
+
+  orm = philata_orm_open(config, error);
+  if (orm == NULL) { normalized_tag_input_clear(&normalized); return FALSE; }
+
+  if (!philata_tag_repo_find_id(orm, normalized.category, normalized.value,
+                                    &resolved_tag_id, &tag_found, error)) {
+    philata_orm_close(orm);
+    normalized_tag_input_clear(&normalized);
+    return FALSE;
+  }
+
+  if (!tag_found) {
+    /* 标签本身不存在，自然也没有关联，幂等地视为解除成功。 */
+    ok = TRUE;
+  } else {
+    ok = philata_orm_non_select_succeeded(
+           philata_tag_repo_detach_from_stamp(orm, stamp_id, resolved_tag_id, error));
+  }
+
+  philata_orm_close(orm);
+  normalized_tag_input_clear(&normalized);
+  return ok;
+}
+
 GPtrArray *
 philata_tag_list_for_stamp(const PhilataConfig *config,
                                gint64 stamp_id, GError **error)

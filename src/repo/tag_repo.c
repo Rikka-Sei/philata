@@ -154,6 +154,39 @@ philata_tag_repo_attach_to_stamp(PhilataOrm *orm,
   return changed;
 }
 
+gint
+philata_tag_repo_detach_from_stamp(PhilataOrm *orm,
+                                       gint64 stamp_id,
+                                       gint64 tag_id,
+                                       GError **error)
+{
+  GdaStatement *stmt = NULL;
+  GdaSet *params = NULL;
+  gint changed = -1;
+
+  g_return_val_if_fail(orm != NULL, -1);
+
+  /* 仅删除邮票与标签的关联记录；tags 表中的标签本身保留，
+   * 因为它可能仍被其它邮票引用。 */
+  stmt = philata_orm_parse_statement(orm,
+                                         "DELETE FROM stamp_tags "
+                                         "WHERE stamp_id = ##stamp_id::gint64 AND tag_id = ##tag_id::gint64",
+                                         &params, error);
+  if (stmt == NULL) return -1;
+
+  if (!philata_orm_bind_int64(params, "stamp_id", stamp_id, error) ||
+      !philata_orm_bind_int64(params, "tag_id", tag_id, error)) {
+    g_object_unref(params);
+    g_object_unref(stmt);
+    return -1;
+  }
+
+  changed = philata_orm_statement_execute_non_select(orm, stmt, params, error);
+  g_object_unref(params);
+  g_object_unref(stmt);
+  return changed;
+}
+
 static PhilataTag *
 tag_from_model_row(GdaDataModel *model, gint row, GError **error)
 {

@@ -43,6 +43,18 @@ gboolean philata_stamp_create(const PhilataConfig *config,
                                   gint64 *stamp_id,
                                   GError **error);
 
+/* 更新邮票的标题与描述（不改动 image_path / EXIF）。title 为空时报 INVALID_TITLE。 */
+gboolean philata_stamp_update(const PhilataConfig *config,
+                                  gint64 stamp_id,
+                                  const gchar *title,
+                                  const gchar *description,
+                                  GError **error);
+
+/* 删除邮票：解除标签关联并删除记录，同时尽力删除对应的图片文件。 */
+gboolean philata_stamp_delete(const PhilataConfig *config,
+                                  gint64 stamp_id,
+                                  GError **error);
+
 /* 写入/覆盖某邮票的 EXIF 元数据（上传时自动提取，或管理员手动编辑后调用）。 */
 gboolean philata_stamp_set_exif(const PhilataConfig *config,
                                     gint64 stamp_id,
